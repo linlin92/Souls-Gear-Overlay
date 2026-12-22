@@ -41,9 +41,16 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK
+      # android-actions/setup-android@v3 fails on current runners ("Failed to find
+      # package 'tools'"), so use the Android SDK preinstalled on ubuntu-24.04.
+      - name: Prepare preinstalled Android SDK
         if: steps.wrapper.outputs.present == 'true'
-        uses: android-actions/setup-android@v3
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          ls "$ANDROID_HOME" || true
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          [ -x "$SDKM" ] || SDKM="$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | head -n1)"
+          yes | "$SDKM" --licenses > /dev/null 2>&1 || true
 
       - name: Set up Gradle cache
         if: steps.wrapper.outputs.present == 'true'
