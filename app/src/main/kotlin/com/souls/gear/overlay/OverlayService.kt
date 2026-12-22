@@ -161,7 +161,7 @@ class OverlayService : Service() {
         }
         // Best effort (unverified on device): outside taps may carry coordinates -> auto-pick the cell, then scan.
         v.setOnTouchListener { _, e ->
-            if (e.action == MotionEvent.ACTION_OUTSIDE && (e.rawX != 0f || e.rawY != 0f) && !state.collapsed && calibration == null) {
+            if (e.action == MotionEvent.ACTION_OUTSIDE && (e.rawX != 0f || e.rawY != 0f) && state.mapping && !state.collapsed && calibration == null) {
                 GridGeometry.cellAt(Repository.calibration.grid, e.rawX / screenW, e.rawY / screenH)?.let { slot ->
                     state.selected = slot
                     scope.launch { delay(PANE_OPEN_DELAY_MS); scan(slot) }
