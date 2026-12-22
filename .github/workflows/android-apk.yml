@@ -1,0 +1,72 @@
+name: Android APK
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Check for Gradle wrapper
+        id: wrapper
+        run: |
+          if [ -x ./gradlew ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          elif [ -f ./gradlew ]; then
+            chmod +x ./gradlew
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "No ./gradlew yet (bootstrap only); skipping build."
+          fi
+
+      - name: Set up JDK 17
+        if: steps.wrapper.outputs.present == 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        if: steps.wrapper.outputs.present == 'true'
+        uses: android-actions/setup-android@v3
+
+      - name: Set up Gradle cache
+        if: steps.wrapper.outputs.present == 'true'
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Run unit tests and build debug APK
+        if: steps.wrapper.outputs.present == 'true'
+        run: ./gradlew testDebugUnitTest assembleDebug --stacktrace
+
+      - name: Upload debug APK
+        if: steps.wrapper.outputs.present == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: souls-gear-overlay-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload unit test reports
+        if: failure() && steps.wrapper.outputs.present == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-reports
+          path: app/build/reports/tests/
+          if-no-files-found: ignore
+          retention-days: 14
