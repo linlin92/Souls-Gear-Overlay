@@ -1,0 +1,81 @@
+package com.souls.gear.core
+
+/** Position of a piece in the 5-column grid. */
+data class Slot(val row: Int, val col: Int) {
+    val key: String get() = "$row,$col"
+
+    companion object {
+        const val COLS = 5
+        const val ROWS = 4
+
+        fun fromKey(key: String): Slot? {
+            val p = key.split(',')
+            if (p.size != 2) return null
+            val r = p[0].toIntOrNull() ?: return null
+            val c = p[1].toIntOrNull() ?: return null
+            return Slot(r, c)
+        }
+
+        fun all(): List<Slot> = (0 until ROWS).flatMap { r -> (0 until COLS).map { c -> Slot(r, c) } }
+    }
+}
+
+enum class EquipType { WEAPON, HAT, ROBE, BOOTS }
+
+/**
+ * Stats the parser understands. [tag] is the short label used in compact micro-tags
+ * (e.g. CRIT·DMG). [aliases] are normalized (lowercase letters + single spaces) OCR names.
+ */
+enum class StatType(val tag: String, val aliases: List<String>) {
+    ATK("ATK", listOf("atk", "attack")),
+    HP("HP", listOf("hp", "health")),
+    DEF("DEF", listOf("def", "defense", "defence")),
+    CRIT("CRIT", listOf("crit", "crit rate", "critical rate", "crit chance", "critical hit rate")),
+    CRIT_DMG("DMG", listOf("crit dmg", "crit damage", "critical dmg", "critical damage")),
+    SPD("SPD", listOf("spd", "speed", "attack speed")),
+    MR("MR", listOf("mr", "magic resist", "magic resistance")),
+    PR("PR", listOf("pr", "penetration", "pen"));
+
+    companion object {
+        fun fromName(raw: String): StatType? {
+            val n = normalize(raw)
+            return entries.firstOrNull { n in it.aliases }
+        }
+
+        fun normalize(raw: String): String =
+            raw.lowercase().replace(Regex("[^a-z ]"), " ").replace(Regex("\\s+"), " ").trim()
+    }
+}
+
+data class Substat(val type: StatType, val value: Double, val percent: Boolean) {
+    fun display(): String {
+        val v = if (value % 1.0 == 0.0) value.toLong().toString() else value.toString()
+        return "${type.tag} $v${if (percent) "%" else ""}"
+    }
+}
+
+data class GearItem(
+    val slot: Slot,
+    val equipType: EquipType? = null,
+    val refine: Int? = null,
+    val substats: List<Substat>,
+    val tag: String,
+    val verifiedAt: Long,
+)
+
+data class Preset(val id: String, val name: String, val slots: Set<Slot> = emptySet())
+
+/** Fractions (0..1) of the screen, so calibration survives any resolution/aspect ratio. */
+data class NRect(val left: Float, val top: Float, val right: Float, val bottom: Float) {
+    val width: Float get() = right - left
+    val height: Float get() = bottom - top
+}
+
+data class Calibration(val grid: NRect, val ocr: NRect) {
+    companion object {
+        val DEFAULT = Calibration(
+            grid = NRect(0.05f, 0.28f, 0.60f, 0.88f),
+            ocr = NRect(0.62f, 0.30f, 0.95f, 0.65f),
+        )
+    }
+}
