@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -39,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.souls.gear.core.BoardKey
 import com.souls.gear.core.Preset
 import com.souls.gear.core.Slot
 import com.souls.gear.data.Repository
@@ -101,8 +103,8 @@ private fun Home() {
         Text("3. Presets", style = MaterialTheme.typography.titleMedium)
         PresetEditor()
 
-        Text("4. Gear pool: ${Repository.gear.size} mapped", style = MaterialTheme.typography.titleMedium)
-        OutlinedButton(onClick = { confirmClear = true }, enabled = Repository.gear.isNotEmpty()) { Text("Clear mapped gear") }
+        Text("4. Gear pool: ${Repository.store.totalMapped} mapped", style = MaterialTheme.typography.titleMedium)
+        BoardManager(onClearAll = { confirmClear = true })
         GearTagEditor()
 
         Text(
@@ -120,7 +122,7 @@ private fun Home() {
         AlertDialog(
             onDismissRequest = { confirmClear = false },
             title = { Text("Clear all mapped gear?") },
-            text = { Text("This removes every recorded piece and empties all presets' assignments.") },
+            text = { Text("This removes every recorded piece on every filter/page and empties all presets' assignments.") },
             confirmButton = { TextButton(onClick = { Repository.clearGear(); confirmClear = false }) { Text("Clear") } },
             dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Cancel") } },
         )
@@ -128,10 +130,61 @@ private fun Home() {
 }
 
 @Composable
+private fun BoardManager(onClearAll: () -> Unit) {
+    val store = Repository.store
+    val board = store.activeKey
+    var newFilter by remember { mutableStateOf("") }
+    var confirmClearBoard by remember { mutableStateOf(false) }
+    var confirmDeleteFilter by remember { mutableStateOf(false) }
+
+    Text("Filter", style = MaterialTheme.typography.labelLarge)
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        store.filters.forEach { f ->
+            FilterChip(selected = f == board.filter, onClick = { Repository.select(f, board.page) }, label = { Text(f) })
+        }
+    }
+    Text("Page", style = MaterialTheme.typography.labelLarge)
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        for (p in 0 until store.pageCount) {
+            FilterChip(selected = p == board.page, onClick = { Repository.select(board.filter, p) }, label = { Text(BoardKey.pageLabel(p)) })
+        }
+        OutlinedButton(onClick = { Repository.addPage() }) { Text("+ Page") }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        OutlinedTextField(newFilter, { newFilter = it }, label = { Text("New filter (e.g. DEF)") }, singleLine = true, modifier = Modifier.weight(1f))
+        Button(onClick = { Repository.addFilter(newFilter); newFilter = "" }, enabled = newFilter.isNotBlank()) { Text("Add") }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onClick = { confirmDeleteFilter = true }, enabled = store.filters.size > 1) { Text("Delete ${board.filter}") }
+        OutlinedButton(onClick = { confirmClearBoard = true }, enabled = Repository.gear.isNotEmpty()) { Text("Clear ${board.label}") }
+        OutlinedButton(onClick = onClearAll, enabled = store.totalMapped > 0) { Text("Clear all") }
+    }
+    if (confirmClearBoard) {
+        AlertDialog(
+            onDismissRequest = { confirmClearBoard = false },
+            title = { Text("Clear ${board.label}?") },
+            text = { Text("Removes the pieces mapped on this board only.") },
+            confirmButton = { TextButton(onClick = { Repository.clearBoard(board); confirmClearBoard = false }) { Text("Clear") } },
+            dismissButton = { TextButton(onClick = { confirmClearBoard = false }) { Text("Cancel") } },
+        )
+    }
+    if (confirmDeleteFilter) {
+        AlertDialog(
+            onDismissRequest = { confirmDeleteFilter = false },
+            title = { Text("Delete filter ${board.filter}?") },
+            text = { Text("Removes the filter and every piece mapped under it.") },
+            confirmButton = { TextButton(onClick = { Repository.deleteFilter(board.filter); confirmDeleteFilter = false }) { Text("Delete") } },
+            dismissButton = { TextButton(onClick = { confirmDeleteFilter = false }) { Text("Cancel") } },
+        )
+    }
+}
+
+@Composable
 private fun GearTagEditor() {
+    val board = Repository.activeBoard
     var editing by remember { mutableStateOf<Slot?>(null) }
     if (Repository.gear.isEmpty()) return
-    Text("Edit piece labels (auto tag: Refinement Options only)", style = MaterialTheme.typography.labelLarge)
+    Text("Edit piece labels - ${board.label} (auto tag: Refinement Options only)", style = MaterialTheme.typography.labelLarge)
     Repository.gear.values.sortedBy { it.slot.row * Slot.COLS + it.slot.col }.forEach { g ->
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("(${g.slot.row + 1},${g.slot.col + 1}) ${g.label}" + if (g.customTag != null) " ✎" else "", Modifier.weight(1f))
@@ -145,7 +198,7 @@ private fun GearTagEditor() {
             onDismissRequest = { editing = null },
             title = { Text("Label for (${slot.row + 1},${slot.col + 1})") },
             text = { OutlinedTextField(text, { text = it }, singleLine = true, label = { Text("e.g. ACC, PR, Normal, Blue, Mimic") }, supportingText = { Text("Leave empty to use auto tag ${item.tag}") }) },
-            confirmButton = { TextButton(onClick = { Repository.setCustomTag(slot, text); editing = null }) { Text("Save") } },
+            confirmButton = { TextButton(onClick = { Repository.setCustomTag(board, slot, text); editing = null }) { Text("Save") } },
             dismissButton = { TextButton(onClick = { editing = null }) { Text("Cancel") } },
         )
     }
@@ -173,7 +226,8 @@ private fun PresetEditor() {
     }
 
     Repository.selectedPreset?.let { p ->
-        Text("Pieces in \"${p.name}\" (tap to add/remove)", style = MaterialTheme.typography.labelLarge)
+        val board = Repository.activeBoard
+        Text("Pieces in \"${p.name}\" on ${board.label} (tap to add/remove)", style = MaterialTheme.typography.labelLarge)
         if (Repository.gear.isEmpty()) Text("Map some gear first.", style = MaterialTheme.typography.bodySmall)
         for (row in 0 until Slot.ROWS) {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -181,8 +235,8 @@ private fun PresetEditor() {
                     val slot = Slot(row, col)
                     val item = Repository.gear[slot]
                     FilterChip(
-                        selected = slot in p.slots,
-                        onClick = { Repository.toggleInPreset(p.id, slot) },
+                        selected = slot in p.slotsOn(board),
+                        onClick = { Repository.toggleInPreset(p.id, board, slot) },
                         enabled = item != null,
                         label = { Text(item?.label ?: "·", style = MaterialTheme.typography.labelSmall, maxLines = 1) },
                         modifier = Modifier.weight(1f),

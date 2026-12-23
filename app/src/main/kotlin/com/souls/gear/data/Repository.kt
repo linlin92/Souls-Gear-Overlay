@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.souls.gear.core.BoardKey
+import com.souls.gear.core.BoardStore
 import com.souls.gear.core.Calibration
 import com.souls.gear.core.EquipType
 import com.souls.gear.core.GearItem
@@ -21,11 +23,15 @@ import java.util.UUID
 object Repository {
     private var file: File? = null
 
-    var gear by mutableStateOf<Map<Slot, GearItem>>(emptyMap()); private set
+    var store by mutableStateOf(BoardStore()); private set
     var presets by mutableStateOf<List<Preset>>(emptyList()); private set
     var selectedPresetId by mutableStateOf<String?>(null); private set
     var allTags by mutableStateOf(true); private set
     var calibration by mutableStateOf(Calibration.DEFAULT); private set
+
+    /** Mapped gear of the active (filter, page) board. */
+    val gear: Map<Slot, GearItem> get() = store.activeGear
+    val activeBoard: BoardKey get() = store.activeKey
 
     val selectedPreset: Preset? get() = presets.firstOrNull { it.id == selectedPresetId }
 
@@ -37,12 +43,23 @@ object Repository {
     }
 
     // --- mutations (each persists) ---
-    fun putGear(item: GearItem) = update { gear = gear + (item.slot to item) }
-    fun setCustomTag(slot: Slot, tag: String?) = update {
-        gear[slot]?.let { gear = gear + (slot to it.copy(customTag = tag?.trim()?.takeIf { t -> t.isNotEmpty() })) }
+    fun putGear(board: BoardKey, item: GearItem) = update { store = store.put(board, item) }
+    fun setCustomTag(board: BoardKey, slot: Slot, tag: String?) = update { store = store.setCustomTag(board, slot, tag) }
+
+    fun clearBoard(board: BoardKey) = update {
+        store = store.clear(board)
+        presets = presets.map { p -> p.cleared { it != board } }
     }
 
-    fun clearGear() = update { gear = emptyMap(); presets = presets.map { it.copy(slots = emptySet()) } }
+    fun clearGear() = update { store = store.clearAll(); presets = presets.map { it.cleared() } }
+    fun select(filter: String, page: Int) = update { store = store.select(filter, page) }
+    fun nextPage() = update { store = store.nextPage() }
+    fun addPage() = update { store = store.addPage() }
+    fun addFilter(name: String) = update { store = store.addFilter(name) }
+    fun deleteFilter(name: String) = update {
+        store = store.deleteFilter(name)
+        presets = presets.map { p -> p.cleared { it.filter != name } }
+    }
     fun saveCalibration(c: Calibration) = update { calibration = c }
     fun saveAllTags(v: Boolean) = update { allTags = v }
     fun selectPreset(id: String?) = update { selectedPresetId = id }
@@ -62,10 +79,8 @@ object Repository {
         if (selectedPresetId == id) selectedPresetId = presets.firstOrNull()?.id
     }
 
-    fun toggleInPreset(id: String, slot: Slot) = update {
-        presets = presets.map {
-            if (it.id != id) it else it.copy(slots = if (slot in it.slots) it.slots - slot else it.slots + slot)
-        }
+    fun toggleInPreset(id: String, board: BoardKey, slot: Slot) = update {
+        presets = presets.map { if (it.id != id) it else it.toggled(board, slot) }
     }
 
     @Synchronized
@@ -80,11 +95,21 @@ object Repository {
         put("selectedPresetId", selectedPresetId ?: JSONObject.NULL)
         put("grid", rect(calibration.grid))
         put("ocr", rect(calibration.ocr))
+        put("activeFilter", store.activeFilter)
+        put("activePage", store.activePage)
+        put("pageCount", store.pageCount)
+        put("filters", JSONArray(store.filters))
         put("presets", JSONArray(presets.map { p ->
-            JSONObject().put("id", p.id).put("name", p.name).put("slots", JSONArray(p.slots.map { it.key }))
+            JSONObject().put("id", p.id).put("name", p.name).put("boards", JSONArray(
+                p.boards.filterValues { it.isNotEmpty() }.map { (b, slots) ->
+                    JSONObject().put("filter", b.filter).put("page", b.page).put("slots", JSONArray(slots.map { it.key }))
+                },
+            ))
         }))
-        put("gear", JSONArray(gear.values.map { g ->
+        put("gear", JSONArray(store.boards.flatMap { (b, items) -> items.values.map { b to it } }.map { (b, g) ->
             JSONObject()
+                .put("filter", b.filter)
+                .put("page", b.page)
                 .put("slot", g.slot.key)
                 .put("type", g.equipType?.name ?: JSONObject.NULL)
                 .put("refine", g.refine ?: JSONObject.NULL)
@@ -106,14 +131,19 @@ object Repository {
             o.optJSONObject("ocr")?.let(::rect) ?: Calibration.DEFAULT.ocr,
         )
         presets = o.optJSONArray("presets").objects().map { p ->
-            Preset(
-                p.getString("id"), p.getString("name"),
-                p.getJSONArray("slots").strings().mapNotNull(Slot::fromKey).toSet(),
-            )
+            // Old format: a flat "slots" list belongs to the legacy board (INT / Top).
+            val boards = p.optJSONArray("boards").objects().associate { b ->
+                BoardKey(b.getString("filter"), b.getInt("page")) to
+                    b.getJSONArray("slots").strings().mapNotNull(Slot::fromKey).toSet()
+            }.ifEmpty {
+                p.optJSONArray("slots")?.strings()?.mapNotNull(Slot::fromKey)?.toSet()
+                    ?.takeIf { it.isNotEmpty() }?.let { mapOf(BoardKey.LEGACY to it) } ?: emptyMap()
+            }
+            Preset(p.getString("id"), p.getString("name"), boards)
         }
-        gear = o.optJSONArray("gear").objects().mapNotNull { g ->
+        val entries = o.optJSONArray("gear").objects().mapNotNull { g ->
             val slot = Slot.fromKey(g.getString("slot")) ?: return@mapNotNull null
-            GearItem(
+            val item = GearItem(
                 slot = slot,
                 equipType = g.optString("type", "").let { n -> EquipType.entries.firstOrNull { it.name == n } },
                 refine = if (g.isNull("refine")) null else g.optInt("refine"),
@@ -125,7 +155,16 @@ object Repository {
                 verifiedAt = g.optLong("verifiedAt"),
                 customTag = if (g.isNull("customTag")) null else g.optString("customTag").takeIf { it.isNotEmpty() },
             )
-        }.associateBy { it.slot }
+            val key = if (g.has("filter")) BoardKey(g.getString("filter"), g.optInt("page")) else null
+            key to item
+        }
+        store = BoardStore.fromEntries(
+            entries,
+            filters = o.optJSONArray("filters")?.strings(),
+            activeFilter = o.optString("activeFilter", "").ifEmpty { null },
+            activePage = o.optInt("activePage", 0),
+            pageCount = o.optInt("pageCount", BoardStore.MIN_PAGES),
+        )
     }
 
     private fun rect(r: NRect) = JSONObject()

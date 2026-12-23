@@ -72,7 +72,17 @@ data class GearItem(
     val label: String get() = customTag?.takeIf { it.isNotBlank() } ?: tag
 }
 
-data class Preset(val id: String, val name: String, val slots: Set<Slot> = emptySet())
+/** Preset membership is stored per board, so a preset can differ for each filter/page. */
+data class Preset(val id: String, val name: String, val boards: Map<BoardKey, Set<Slot>> = emptyMap()) {
+    fun slotsOn(board: BoardKey): Set<Slot> = boards[board] ?: emptySet()
+
+    fun toggled(board: BoardKey, slot: Slot): Preset {
+        val cur = slotsOn(board)
+        return copy(boards = boards + (board to if (slot in cur) cur - slot else cur + slot))
+    }
+
+    fun cleared(keep: (BoardKey) -> Boolean = { false }): Preset = copy(boards = boards.filterKeys(keep))
+}
 
 /** Fractions (0..1) of the screen, so calibration survives any resolution/aspect ratio. */
 data class NRect(val left: Float, val top: Float, val right: Float, val bottom: Float) {
@@ -84,7 +94,7 @@ data class Calibration(val grid: NRect, val ocr: NRect) {
     companion object {
         val DEFAULT = Calibration(
             grid = NRect(0.04f, 0.20f, 0.96f, 0.77f),
-            ocr = NRect(0.28f, 0.48f, 0.94f, 0.60f),
+            ocr = NRect(0.26f, 0.43f, 0.94f, 0.66f),
         )
     }
 }

@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.souls.gear.core.BoardKey
 import com.souls.gear.core.GridGeometry
 import com.souls.gear.core.NRect
 import com.souls.gear.core.PresetMatcher
@@ -55,6 +56,7 @@ private val TagBorder = Color(0x99FFD54F)
 fun MarkerLayer(state: OverlayState, screenW: Int, screenH: Int) {
     if (!state.markersVisible || !state.gridOn || state.collapsed) return
     val d = LocalDensity.current
+    val board = Repository.activeBoard
     val gear = Repository.gear
     val preset = Repository.selectedPreset
     val calib = Repository.calibration
@@ -62,7 +64,7 @@ fun MarkerLayer(state: OverlayState, screenW: Int, screenH: Int) {
         for (slot in Slot.all()) {
             val r = GridGeometry.cellRect(calib.grid, slot)
             val item = gear[slot]
-            val inPreset = PresetMatcher.isMatch(preset, slot, gear)
+            val inPreset = PresetMatcher.isMatch(preset, board, slot, gear)
             val isSel = state.mapping && slot == state.selected
             val showUnmapped = item == null && (gear.isEmpty() || state.mapping)
             if (item == null && !showUnmapped) continue
@@ -149,6 +151,7 @@ fun ControlPanel(
     onCalibrate: () -> Unit,
     onStop: () -> Unit,
 ) {
+    val board = Repository.activeBoard
     val gear = Repository.gear
     Column(
         Modifier.widthIn(max = 340.dp).background(PillBg, RoundedCornerShape(20.dp)).padding(8.dp),
@@ -165,10 +168,10 @@ fun ControlPanel(
             if (state.collapsed) {
                 Chip("Show") { state.collapsed = false }
             } else {
-                Chip(PresetMatcher.label(Repository.selectedPreset, gear) + " ▾", modifier = Modifier.weight(1f, fill = false)) {
-                    state.presetListOpen = !state.presetListOpen
+                Chip(PresetMatcher.label(Repository.selectedPreset, board, gear) + " ▾", modifier = Modifier.weight(1f, fill = false)) {
+                    state.presetListOpen = !state.presetListOpen; state.filterListOpen = false
                 }
-                Chip("–") { state.collapsed = true; state.presetListOpen = false }
+                Chip("–") { state.collapsed = true; state.presetListOpen = false; state.filterListOpen = false }
                 Chip("✕", color = Color(0xFFFF8A80), onClick = onStop)
             }
         }
@@ -180,6 +183,18 @@ fun ControlPanel(
             Chip(if (state.mapping) "Map ✓" else "Map", bg = if (state.mapping) Amber else Color(0x33FFFFFF),
                 color = if (state.mapping) Color.Black else Color.White) { state.mapping = !state.mapping }
             Chip("⚙") { onCalibrate() }
+        }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Chip(board.filter + " ▾") { state.filterListOpen = !state.filterListOpen; state.presetListOpen = false }
+            Chip(BoardKey.pageLabel(board.page)) { Repository.nextPage(); state.banner = null }
+        }
+        if (state.filterListOpen) {
+            Repository.store.filters.forEach { f ->
+                Chip(f, color = if (f == board.filter) Emerald else Color.White) {
+                    Repository.select(f, board.page); state.filterListOpen = false; state.banner = null
+                }
+            }
         }
 
         if (state.presetListOpen) {

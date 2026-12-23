@@ -32,6 +32,7 @@ import androidx.savedstate.SavedStateRegistry
 import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import com.souls.gear.core.BoardKey
 import com.souls.gear.core.Calibration
 import com.souls.gear.core.DriftDetector
 import com.souls.gear.core.DriftResult
@@ -176,6 +177,7 @@ class OverlayService : Service() {
 
     private fun scan(slot: com.souls.gear.core.Slot) {
         if (state.busy) return
+        val board = Repository.activeBoard // a scan only ever touches the board it started on
         state.busy = true
         scope.launch {
             try {
@@ -187,7 +189,7 @@ class OverlayService : Service() {
                 if (frame == null) { state.banner = Banner.Error("No frame captured yet - try again"); return@launch }
                 val text = ocr!!.read(frame, Repository.calibration.ocr)
                 frame.recycle()
-                handleScan(slot, text)
+                handleScan(board, slot, text)
             } catch (e: Exception) {
                 state.banner = Banner.Error("Scan failed: ${e.message}")
             } finally {
@@ -197,7 +199,7 @@ class OverlayService : Service() {
         }
     }
 
-    private fun handleScan(slot: com.souls.gear.core.Slot, text: String) {
+    private fun handleScan(board: BoardKey, slot: com.souls.gear.core.Slot, text: String) {
         val seen = SubstatParser.parse(text)
         if (seen.isEmpty()) {
             val snip = text.lines().map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" / ").take(80)
@@ -208,7 +210,7 @@ class OverlayService : Service() {
             return
         }
         val now = System.currentTimeMillis()
-        val existing = Repository.gear[slot]
+        val existing = Repository.store.gearOn(board)[slot]
         val fresh = GearItem(
             slot = slot,
             equipType = existing?.equipType,
@@ -220,24 +222,24 @@ class OverlayService : Service() {
         )
         val where = "(${slot.row + 1},${slot.col + 1})"
         if (existing == null) {
-            Repository.putGear(fresh)
+            Repository.putGear(board, fresh)
             state.banner = Banner.Match("Mapped $where ${fresh.label}")
             if (state.mapping) state.selected = GridGeometry.next(slot)
             return
         }
         when (val r = DriftDetector.check(existing.substats, seen)) {
             DriftResult.Match -> {
-                Repository.putGear(existing.copy(verifiedAt = now))
+                Repository.putGear(board, existing.copy(verifiedAt = now))
                 state.banner = Banner.Match("Match $where ${existing.label}")
                 if (state.mapping) state.selected = GridGeometry.next(slot)
             }
             DriftResult.Unreadable -> state.banner = Banner.Error("Too little text read - try again")
-            is DriftResult.Shifted -> state.banner = Banner.Shifted(slot, r.expected, r.seen, fresh)
+            is DriftResult.Shifted -> state.banner = Banner.Shifted(board, slot, r.expected, r.seen, fresh)
         }
     }
 
     private fun confirmUpdate(b: Banner.Shifted) {
-        Repository.putGear(b.pending)
+        Repository.putGear(b.board, b.pending)
         state.banner = Banner.Match("Map updated (${b.slot.row + 1},${b.slot.col + 1}) ${b.pending.label}")
     }
 
