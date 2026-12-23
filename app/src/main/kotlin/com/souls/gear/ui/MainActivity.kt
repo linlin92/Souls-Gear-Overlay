@@ -128,6 +128,7 @@ private fun Home() {
         Column(
             modifier = Modifier.fillMaxWidth()
                 .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(12.dp))
+                .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp))
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
@@ -149,10 +150,11 @@ private fun Home() {
             style = MaterialTheme.typography.bodySmall,
             modifier = Modifier.fillMaxWidth()
                 .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(12.dp))
+                .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp))
                 .padding(12.dp),
         )
         Text(
-            "Font: Plus Jakarta Sans (SIL Open Font License 1.1)",
+            "Font: Roboto (Apache License 2.0)",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -181,7 +183,8 @@ private fun SubHeading(text: String) =
 private fun GearPoolCard(onClearAll: () -> Unit) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     Column(
-        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(12.dp)),
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(12.dp))
+                .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp)),
     ) {
         Row(
             Modifier.fillMaxWidth().clickable { expanded = !expanded }.heightIn(min = 48.dp).padding(horizontal = 12.dp),
