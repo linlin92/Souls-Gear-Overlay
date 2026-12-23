@@ -37,7 +37,8 @@ enum class StatType(val tag: String, val aliases: List<String>) {
     PR("PR", listOf("pr", "phys resist", "physical resist", "physical resistance")),
     MR("MR", listOf("mr", "magic resist", "magic resistance")),
     DODGE("DODGE", listOf("dodge", "dodge rate")),
-    ACC("ACC", listOf("acc", "accuracy"));
+    ACC("ACC", listOf("acc", "accuracy")),
+    CCR("CCR", listOf("ccr", "cc resist", "cc resistance", "crowd control resist", "crowd control resistance"));
 
     companion object {
         fun fromName(raw: String): StatType? {
@@ -64,7 +65,12 @@ data class GearItem(
     val substats: List<Substat>,
     val tag: String,
     val verifiedAt: Long,
-)
+    /** User-edited label; survives re-scans. */
+    val customTag: String? = null,
+) {
+    /** What the overlay and app show. */
+    val label: String get() = customTag?.takeIf { it.isNotBlank() } ?: tag
+}
 
 data class Preset(val id: String, val name: String, val slots: Set<Slot> = emptySet())
 

@@ -42,6 +42,7 @@ class ScreenCapturer(private val projection: MediaProjection, val width: Int, va
         val plane = img.planes[0]
         val rowPixels = plane.rowStride / plane.pixelStride
         val full = Bitmap.createBitmap(rowPixels, img.height, Bitmap.Config.ARGB_8888)
+        plane.buffer.rewind()
         full.copyPixelsFromBuffer(plane.buffer)
         return if (rowPixels == img.width) full else Bitmap.createBitmap(full, 0, 0, img.width, img.height).also { full.recycle() }
     }

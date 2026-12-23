@@ -39,6 +39,9 @@ class SubstatParserTest {
             "Defense x 37.8%" to Substat(StatType.DEF, 37.8, true),
             "Physical Resistance 8.5%" to Substat(StatType.PR, 8.5, true),
             "Magic Resistance 25.4%" to Substat(StatType.MR, 25.4, true),
+            "CC Resistance 3.8%" to Substat(StatType.CCR, 3.8, true),
+            "Dodge Rate 6.4%" to Substat(StatType.DODGE, 6.4, true),
+            "Crit Rate 9.8%" to Substat(StatType.CRIT, 9.8, true),
             "Dodge Rate 5.6%" to Substat(StatType.DODGE, 5.6, true),
             "Crit Rate 8.1%" to Substat(StatType.CRIT, 8.1, true),
             "Accuracy 9.4%" to Substat(StatType.ACC, 9.4, true),
@@ -46,6 +49,11 @@ class SubstatParserTest {
             "Speed 27" to Substat(StatType.SPD, 27.0, false),
         )
         cases.forEach { (line, expected) -> assertEquals(line, listOf(expected), SubstatParser.parse(line)) }
+    }
+
+    @Test fun ignoresEquipmentStatAboveRefinementOptions() {
+        val r = SubstatParser.parse("Equipment Stat\nATK 500\nHP 900\nRefinement Options\nCrit Rate 8.1%\nSpeed 27")
+        assertEquals(listOf(StatType.CRIT, StatType.SPD), r.map { it.type })
     }
 
     @Test fun emptyInput() {

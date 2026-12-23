@@ -48,11 +48,12 @@ import kotlin.math.roundToInt
 private val Emerald = Color(0xFF10E08A)
 private val Amber = Color(0xFFFFB300)
 private val PillBg = Color(0xE6161A22)
-private val TagGrey = Color(0xCC3A3F4A)
+private val TagBg = Color(0xF20B0E14)
+private val TagBorder = Color(0x99FFD54F)
 
 @Composable
 fun MarkerLayer(state: OverlayState, screenW: Int, screenH: Int) {
-    if (!state.markersVisible || state.collapsed) return
+    if (!state.markersVisible || !state.gridOn || state.collapsed) return
     val d = LocalDensity.current
     val gear = Repository.gear
     val preset = Repository.selectedPreset
@@ -93,14 +94,15 @@ fun MarkerLayer(state: OverlayState, screenW: Int, screenH: Int) {
                     Text("?", color = Color(0x99FFFFFF), fontSize = 18.sp, modifier = Modifier.align(Alignment.Center))
                 } else if (inPreset || Repository.allTags) {
                     Text(
-                        (if (inPreset) "★ " else "") + item.tag,
-                        color = if (inPreset) Color.Black else Color(0xFFD0D4DC),
+                        (if (inPreset) "★ " else "") + item.label,
+                        color = if (inPreset) Color(0xFFFFD54F) else Color.White,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .padding(bottom = 2.dp)
-                            .background(if (inPreset) Emerald else TagGrey, RoundedCornerShape(6.dp))
+                            .background(TagBg, RoundedCornerShape(6.dp))
+                            .border(1.dp, if (inPreset) Emerald else TagBorder, RoundedCornerShape(6.dp))
                             .padding(horizontal = 5.dp, vertical = 1.dp),
                     )
                 }
@@ -166,15 +168,19 @@ fun ControlPanel(
                 Chip(PresetMatcher.label(Repository.selectedPreset, gear) + " ▾", modifier = Modifier.weight(1f, fill = false)) {
                     state.presetListOpen = !state.presetListOpen
                 }
-                Chip(if (Repository.allTags) "Tags ✓" else "Tags") { Repository.saveAllTags(!Repository.allTags) }
-                Chip(if (state.mapping) "Map ✓" else "Map", bg = if (state.mapping) Amber else Color(0x33FFFFFF),
-                    color = if (state.mapping) Color.Black else Color.White) { state.mapping = !state.mapping }
-                Chip("⚙") { onCalibrate() }
                 Chip("–") { state.collapsed = true; state.presetListOpen = false }
                 Chip("✕", color = Color(0xFFFF8A80), onClick = onStop)
             }
         }
         if (state.collapsed) return@Column
+
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Chip(if (state.gridOn) "Grid ✓" else "Grid") { state.gridOn = !state.gridOn }
+            Chip(if (Repository.allTags) "Tags ✓" else "Tags") { Repository.saveAllTags(!Repository.allTags) }
+            Chip(if (state.mapping) "Map ✓" else "Map", bg = if (state.mapping) Amber else Color(0x33FFFFFF),
+                color = if (state.mapping) Color.Black else Color.White) { state.mapping = !state.mapping }
+            Chip("⚙") { onCalibrate() }
+        }
 
         if (state.presetListOpen) {
             if (Repository.presets.isEmpty()) {

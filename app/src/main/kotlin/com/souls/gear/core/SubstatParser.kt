@@ -7,7 +7,10 @@ object SubstatParser {
     private val refine = Regex("""^\s*\+\s*(\d{1,4})\s*$""")
 
     fun parse(text: String): List<Substat> {
-        val lines = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        val all = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        // Only "Refinement Options" count; drop anything above that header (e.g. Equipment Stat).
+        val header = all.indexOfLast { it.contains("refinement", ignoreCase = true) }
+        val lines = if (header >= 0) all.drop(header + 1) else all
         val out = LinkedHashMap<StatType, Substat>()
         var i = 0
         while (i < lines.size) {

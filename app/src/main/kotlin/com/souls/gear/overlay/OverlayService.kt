@@ -199,7 +199,14 @@ class OverlayService : Service() {
 
     private fun handleScan(slot: com.souls.gear.core.Slot, text: String) {
         val seen = SubstatParser.parse(text)
-        if (seen.isEmpty()) { state.banner = Banner.Error("Couldn't read substats - check the OCR box in ⚙"); return }
+        if (seen.isEmpty()) {
+            val snip = text.lines().map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" / ").take(80)
+            state.banner = Banner.Error(
+                if (snip.isEmpty()) "Couldn't read substats (blank crop) - check the OCR box in ⚙"
+                else "Couldn't read substats (saw: $snip)",
+            )
+            return
+        }
         val now = System.currentTimeMillis()
         val existing = Repository.gear[slot]
         val fresh = GearItem(
@@ -209,18 +216,19 @@ class OverlayService : Service() {
             substats = seen,
             tag = TagFormatter.compactTag(seen),
             verifiedAt = now,
+            customTag = existing?.customTag,
         )
         val where = "(${slot.row + 1},${slot.col + 1})"
         if (existing == null) {
             Repository.putGear(fresh)
-            state.banner = Banner.Match("Mapped $where ${fresh.tag}")
+            state.banner = Banner.Match("Mapped $where ${fresh.label}")
             if (state.mapping) state.selected = GridGeometry.next(slot)
             return
         }
         when (val r = DriftDetector.check(existing.substats, seen)) {
             DriftResult.Match -> {
                 Repository.putGear(existing.copy(verifiedAt = now))
-                state.banner = Banner.Match("Match $where ${existing.tag}")
+                state.banner = Banner.Match("Match $where ${existing.label}")
                 if (state.mapping) state.selected = GridGeometry.next(slot)
             }
             DriftResult.Unreadable -> state.banner = Banner.Error("Too little text read - try again")
@@ -230,7 +238,7 @@ class OverlayService : Service() {
 
     private fun confirmUpdate(b: Banner.Shifted) {
         Repository.putGear(b.pending)
-        state.banner = Banner.Match("Map updated (${b.slot.row + 1},${b.slot.col + 1}) ${b.pending.tag}")
+        state.banner = Banner.Match("Map updated (${b.slot.row + 1},${b.slot.col + 1}) ${b.pending.label}")
     }
 
     private fun openCalibration() {

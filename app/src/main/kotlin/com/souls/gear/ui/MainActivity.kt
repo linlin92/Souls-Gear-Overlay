@@ -11,6 +11,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
@@ -101,6 +103,17 @@ private fun Home() {
 
         Text("4. Gear pool: ${Repository.gear.size} mapped", style = MaterialTheme.typography.titleMedium)
         OutlinedButton(onClick = { confirmClear = true }, enabled = Repository.gear.isNotEmpty()) { Text("Clear mapped gear") }
+        GearTagEditor()
+
+        Text(
+            "Made by Lin — an unofficial fan-made tool, not affiliated with SOULS or Habby. " +
+                "Information shown is for reference purposes only; always refer to in-game details for the latest and most accurate information. " +
+                "This app uses no internet connection, does not record or upload anything, and operates 100% locally on your device.",
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.fillMaxWidth()
+                .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(12.dp))
+                .padding(12.dp),
+        )
     }
 
     if (confirmClear) {
@@ -110,6 +123,30 @@ private fun Home() {
             text = { Text("This removes every recorded piece and empties all presets' assignments.") },
             confirmButton = { TextButton(onClick = { Repository.clearGear(); confirmClear = false }) { Text("Clear") } },
             dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Cancel") } },
+        )
+    }
+}
+
+@Composable
+private fun GearTagEditor() {
+    var editing by remember { mutableStateOf<Slot?>(null) }
+    if (Repository.gear.isEmpty()) return
+    Text("Edit piece labels (auto tag: Refinement Options only)", style = MaterialTheme.typography.labelLarge)
+    Repository.gear.values.sortedBy { it.slot.row * Slot.COLS + it.slot.col }.forEach { g ->
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("(${g.slot.row + 1},${g.slot.col + 1}) ${g.label}" + if (g.customTag != null) " ✎" else "", Modifier.weight(1f))
+            TextButton(onClick = { editing = g.slot }) { Text("Edit") }
+        }
+    }
+    editing?.let { slot ->
+        val item = Repository.gear[slot] ?: return@let
+        var text by remember(slot) { mutableStateOf(item.customTag ?: "") }
+        AlertDialog(
+            onDismissRequest = { editing = null },
+            title = { Text("Label for (${slot.row + 1},${slot.col + 1})") },
+            text = { OutlinedTextField(text, { text = it }, singleLine = true, label = { Text("e.g. ACC, PR, Normal, Blue, Mimic") }, supportingText = { Text("Leave empty to use auto tag ${item.tag}") }) },
+            confirmButton = { TextButton(onClick = { Repository.setCustomTag(slot, text); editing = null }) { Text("Save") } },
+            dismissButton = { TextButton(onClick = { editing = null }) { Text("Cancel") } },
         )
     }
 }
@@ -147,7 +184,7 @@ private fun PresetEditor() {
                         selected = slot in p.slots,
                         onClick = { Repository.toggleInPreset(p.id, slot) },
                         enabled = item != null,
-                        label = { Text(item?.tag ?: "·", style = MaterialTheme.typography.labelSmall, maxLines = 1) },
+                        label = { Text(item?.label ?: "·", style = MaterialTheme.typography.labelSmall, maxLines = 1) },
                         modifier = Modifier.weight(1f),
                     )
                 }

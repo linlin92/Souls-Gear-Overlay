@@ -19,7 +19,10 @@ class OverlayState {
     var mapping by mutableStateOf(false)
     var collapsed by mutableStateOf(false)
     var presetListOpen by mutableStateOf(false)
+    /** Temporarily false while a scan captures the screen. */
     var markersVisible by mutableStateOf(true)
+    /** User Grid toggle. */
+    var gridOn by mutableStateOf(true)
     var busy by mutableStateOf(false)
     var selected by mutableStateOf(Slot(0, 0))
     var banner by mutableStateOf<Banner?>(null)

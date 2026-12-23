@@ -38,6 +38,10 @@ object Repository {
 
     // --- mutations (each persists) ---
     fun putGear(item: GearItem) = update { gear = gear + (item.slot to item) }
+    fun setCustomTag(slot: Slot, tag: String?) = update {
+        gear[slot]?.let { gear = gear + (slot to it.copy(customTag = tag?.trim()?.takeIf { t -> t.isNotEmpty() })) }
+    }
+
     fun clearGear() = update { gear = emptyMap(); presets = presets.map { it.copy(slots = emptySet()) } }
     fun saveCalibration(c: Calibration) = update { calibration = c }
     fun saveAllTags(v: Boolean) = update { allTags = v }
@@ -85,6 +89,7 @@ object Repository {
                 .put("type", g.equipType?.name ?: JSONObject.NULL)
                 .put("refine", g.refine ?: JSONObject.NULL)
                 .put("tag", g.tag)
+                .put("customTag", g.customTag ?: JSONObject.NULL)
                 .put("verifiedAt", g.verifiedAt)
                 .put("substats", JSONArray(g.substats.map {
                     JSONObject().put("t", it.type.name).put("v", it.value).put("p", it.percent)
@@ -118,6 +123,7 @@ object Repository {
                 },
                 tag = g.getString("tag"),
                 verifiedAt = g.optLong("verifiedAt"),
+                customTag = if (g.isNull("customTag")) null else g.optString("customTag").takeIf { it.isNotEmpty() },
             )
         }.associateBy { it.slot }
     }
