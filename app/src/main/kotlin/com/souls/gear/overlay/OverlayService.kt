@@ -91,7 +91,10 @@ class OverlayService : Service() {
         // Android 14: the foreground service (type mediaProjection) must be running first.
         val projection = (getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager)
             .getMediaProjection(resultCode, data)
-        capturer = ScreenCapturer(projection, screenW, screenH, dm.densityDpi)
+        capturer = ScreenCapturer(projection, screenW, screenH, dm.densityDpi) {
+            state.captureStopped = true
+            state.banner = Banner.Error(CAPTURE_STOPPED_MSG)
+        }
         ocr = OcrEngine()
 
         owner.start()
@@ -176,6 +179,7 @@ class OverlayService : Service() {
     }
 
     private fun scan(slot: com.souls.gear.core.Slot) {
+        if (state.captureStopped) { state.banner = Banner.Error(CAPTURE_STOPPED_MSG); return }
         if (state.busy) return
         val board = Repository.activeBoard // a scan only ever touches the board it started on
         state.busy = true
@@ -305,6 +309,7 @@ class OverlayService : Service() {
         private const val ACTION_STOP = "com.souls.gear.STOP"
         private const val EXTRA_RESULT_CODE = "resultCode"
         private const val EXTRA_DATA = "data"
+        private const val CAPTURE_STOPPED_MSG = "Screen capture stopped by Android — restart overlay from the app"
         private const val HIDE_SETTLE_MS = 250L
         private const val PANE_OPEN_DELAY_MS = 700L
 

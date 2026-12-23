@@ -9,18 +9,25 @@ import android.media.ImageReader
 import android.media.projection.MediaProjection
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.Looper
 
 /**
  * Holds MediaProjection's (Android 14 allows one) virtual display, but only retains the newest
  * frame reference and converts it to a Bitmap on demand. Nothing is recorded or saved.
  */
-class ScreenCapturer(private val projection: MediaProjection, val width: Int, val height: Int, dpi: Int) {
+class ScreenCapturer(private val projection: MediaProjection, val width: Int, val height: Int, dpi: Int,
+    private val onStopped: () -> Unit = {},
+) {
     private val thread = HandlerThread("capture").apply { start() }
     private val reader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 3)
     private val display: VirtualDisplay
     private var latest: Image? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
     private val stopCallback = object : MediaProjection.Callback() {
-        override fun onStop() = release()
+        override fun onStop() {
+            release()
+            mainHandler.post(onStopped)
+        }
     }
 
     init {

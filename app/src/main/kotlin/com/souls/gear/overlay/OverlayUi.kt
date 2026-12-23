@@ -66,7 +66,7 @@ fun MarkerLayer(state: OverlayState, screenW: Int, screenH: Int) {
             val item = gear[slot]
             val inPreset = PresetMatcher.isMatch(preset, board, slot, gear)
             val isSel = state.mapping && slot == state.selected
-            val showUnmapped = item == null && (gear.isEmpty() || state.mapping)
+            val showUnmapped = item == null && state.mapping
             if (item == null && !showUnmapped) continue
             Box(
                 Modifier
@@ -98,21 +98,23 @@ fun MarkerLayer(state: OverlayState, screenW: Int, screenH: Int) {
                     Text(
                         (if (inPreset) "★ " else "") + item.label,
                         color = if (inPreset) Color(0xFFFFD54F) else Color.White,
-                        fontSize = 10.sp,
+                        fontSize = 9.sp,
                         fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false,
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .padding(bottom = 2.dp)
                             .background(TagBg, RoundedCornerShape(6.dp))
                             .border(1.dp, if (inPreset) Emerald else TagBorder, RoundedCornerShape(6.dp))
-                            .padding(horizontal = 5.dp, vertical = 1.dp),
+                            .padding(horizontal = 3.dp, vertical = 1.dp),
                     )
                 }
             }
         }
         if (Repository.gear.isEmpty()) {
             Text(
-                "Tap Start Mapping, then tap each piece once to record its substats",
+                "Tap Map, then tap each piece (or use ◀ ▶ + Capture) to record its substats",
                 color = Color.White, fontSize = 12.sp,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -187,7 +189,7 @@ fun ControlPanel(
 
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Chip(board.filter + " ▾") { state.filterListOpen = !state.filterListOpen; state.presetListOpen = false; state.accountListOpen = false }
-            Chip(BoardKey.pageLabel(board.page)) { Repository.nextPage(); state.banner = null }
+            Chip(BoardKey.pageLabel(board.page)) { Repository.nextPage(); state.onBoardSwitched() }
             if (Repository.accounts.size > 1) {
                 Chip(Repository.activeAccount.name + " ▾", modifier = Modifier.weight(1f, fill = false)) {
                     state.accountListOpen = !state.accountListOpen; state.filterListOpen = false; state.presetListOpen = false
@@ -197,14 +199,14 @@ fun ControlPanel(
         if (state.accountListOpen && Repository.accounts.size > 1) {
             Repository.accounts.forEach { a ->
                 Chip(a.name, color = if (a.id == Repository.activeAccount.id) Emerald else Color.White) {
-                    Repository.selectAccount(a.id); state.accountListOpen = false; state.banner = null
+                    Repository.selectAccount(a.id); state.accountListOpen = false; state.onBoardSwitched()
                 }
             }
         }
         if (state.filterListOpen) {
             Repository.store.filters.forEach { f ->
                 Chip(f, color = if (f == board.filter) Emerald else Color.White) {
-                    Repository.select(f, board.page); state.filterListOpen = false; state.banner = null
+                    Repository.select(f, board.page); state.filterListOpen = false; state.onBoardSwitched()
                 }
             }
         }

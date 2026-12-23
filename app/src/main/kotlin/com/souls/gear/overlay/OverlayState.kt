@@ -29,4 +29,9 @@ class OverlayState {
     var busy by mutableStateOf(false)
     var selected by mutableStateOf(Slot(0, 0))
     var banner by mutableStateOf<Banner?>(null)
+    /** True once Android has stopped MediaProjection; the service must be restarted from the app. */
+    var captureStopped by mutableStateOf(false)
+
+    /** Filter / page / account changed: drop the stale cursor and banner. */
+    fun onBoardSwitched() { selected = Slot(0, 0); banner = null }
 }
