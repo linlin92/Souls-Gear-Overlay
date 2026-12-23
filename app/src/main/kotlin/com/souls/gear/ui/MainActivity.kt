@@ -366,6 +366,20 @@ private fun PresetEditor() {
                 }
             }
         }
+        val picked = p.slotsOn(board).filter { it in Repository.gear }.sortedWith(compareBy({ it.row }, { it.col }))
+        if (picked.isNotEmpty()) {
+            Text("Hero / role labels (shown in Replace mode)", style = MaterialTheme.typography.labelLarge)
+            picked.forEach { slot ->
+                OutlinedTextField(
+                    value = p.heroLabel(board, slot),
+                    onValueChange = { Repository.setHeroLabel(p.id, board, slot, it) },
+                    label = { Text("#${slot.row * Slot.COLS + slot.col + 1} ${Repository.gear[slot]?.label ?: ""}") },
+                    placeholder = { Text("e.g. Lilith") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
     }
 
     renaming?.let { p ->

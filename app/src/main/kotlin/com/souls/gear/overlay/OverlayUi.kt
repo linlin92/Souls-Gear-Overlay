@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -42,6 +44,8 @@ import com.souls.gear.core.BoardKey
 import com.souls.gear.core.GridGeometry
 import com.souls.gear.core.NRect
 import com.souls.gear.core.PresetMatcher
+import com.souls.gear.core.ReplaceMatcher
+import com.souls.gear.core.TagFormatter
 import com.souls.gear.core.Slot
 import com.souls.gear.data.Repository
 import kotlin.math.roundToInt
@@ -55,6 +59,7 @@ private val TagBorder = Color(0x99FFD54F)
 @Composable
 fun MarkerLayer(state: OverlayState, screenW: Int, screenH: Int) {
     if (!state.markersVisible || !state.gridOn || state.collapsed) return
+    if (state.mode == PanelMode.REPLACE) { ReplaceLayer(state, screenW, screenH); return }
     val d = LocalDensity.current
     val board = Repository.activeBoard
     val gear = Repository.gear
@@ -126,6 +131,79 @@ fun MarkerLayer(state: OverlayState, screenW: Int, screenH: Int) {
     }
 }
 
+private val MatchGreen = Color(0xFF4ADE80)
+private val MatchPill = Color(0xFF10763C)
+private val HeroGold = Color(0xFFFFD54F)
+
+/** Replace mode: temporary labels on the 5x2 picker, highlighting pieces of the active preset. */
+@Composable
+private fun ReplaceLayer(state: OverlayState, screenW: Int, screenH: Int) {
+    val d = LocalDensity.current
+    val calib = Repository.calibration
+    val preset = Repository.selectedPreset
+    val store = Repository.store
+    val session = state.replace
+    val g = calib.replaceGrid
+    Box(Modifier.fillMaxSize()) {
+        // Summary banner, bottom-aligned just above the grid.
+        Box(
+            Modifier
+                .offset { IntOffset((g.left * screenW).roundToInt(), (g.top * screenH).roundToInt() - 30.dp.roundToPx()) }
+                .width(with(d) { (g.width * screenW).toDp() }).height(28.dp),
+            contentAlignment = Alignment.BottomStart,
+        ) {
+            Text(
+                ReplaceMatcher.summary(preset, session, store),
+                color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.background(PillBg, RoundedCornerShape(8.dp)).padding(horizontal = 6.dp, vertical = 3.dp),
+            )
+        }
+        for (i in 0 until ReplaceMatcher.CELLS) {
+            val r = GridGeometry.cellRect(g, ReplaceMatcher.slotOf(i), rows = 2)
+            val reading = session.readings[i]
+            val piece = reading?.let { ReplaceMatcher.find(it, preset, store) }
+            val dimmed = reading != null && preset != null && piece == null
+            val shape = RoundedCornerShape(8.dp)
+            Box(
+                Modifier
+                    .offset { IntOffset((r.left * screenW).roundToInt(), (r.top * screenH).roundToInt()) }
+                    .size(with(d) { (r.width * screenW).toDp() }, with(d) { (r.height * screenH).toDp() })
+                    .padding(2.dp)
+                    .then(
+                        when {
+                            piece != null -> Modifier.border(2.dp, MatchGreen, shape)
+                            i == session.active -> Modifier.border(2.dp, Amber, shape)
+                            else -> Modifier
+                        },
+                    )
+                    .then(if (dimmed) Modifier.background(Color(0x610E1117), shape) else Modifier),
+            ) {
+                if (reading != null) {
+                    Text(
+                        TagFormatter.compactTag(reading),
+                        color = if (piece != null) Color.White else Color(0xFFB0B7C3),
+                        fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+                        modifier = Modifier
+                            .align(Alignment.TopCenter).padding(top = 2.dp)
+                            .background(if (piece != null) MatchPill else Color(0xCC3A4150), RoundedCornerShape(6.dp))
+                            .padding(horizontal = 3.dp, vertical = 1.dp),
+                    )
+                }
+                if (piece != null && piece.hero.isNotBlank()) {
+                    Text(
+                        piece.hero, color = HeroGold, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+                        modifier = Modifier
+                            .align(Alignment.BottomStart).padding(2.dp)
+                            .background(TagBg, RoundedCornerShape(6.dp))
+                            .border(1.dp, TagBorder, RoundedCornerShape(6.dp))
+                            .padding(horizontal = 3.dp, vertical = 1.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun Chip(
     text: String,
@@ -149,12 +227,14 @@ fun ControlPanel(
     state: OverlayState,
     onDrag: (Float, Float) -> Unit,
     onScan: () -> Unit,
+    onReadOnce: () -> Unit,
     onConfirmUpdate: (Banner.Shifted) -> Unit,
     onCalibrate: () -> Unit,
     onStop: () -> Unit,
 ) {
     val board = Repository.activeBoard
     val gear = Repository.gear
+    val replace = state.mode == PanelMode.REPLACE
     Column(
         Modifier.widthIn(max = 340.dp).background(PillBg, RoundedCornerShape(20.dp)).padding(8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -170,7 +250,7 @@ fun ControlPanel(
             if (state.collapsed) {
                 Chip("Show") { state.collapsed = false }
             } else {
-                Chip(PresetMatcher.label(Repository.selectedPreset, board, gear) + " ▾", modifier = Modifier.weight(1f, fill = false)) {
+                Chip((if (replace) Repository.selectedPreset?.let { "Preset: ${it.name}" } ?: "No preset" else PresetMatcher.label(Repository.selectedPreset, board, gear)) + " ▾", modifier = Modifier.weight(1f, fill = false)) {
                     state.presetListOpen = !state.presetListOpen; state.filterListOpen = false; state.accountListOpen = false
                 }
                 Chip("–") { state.collapsed = true; state.presetListOpen = false; state.filterListOpen = false; state.accountListOpen = false }
@@ -180,16 +260,29 @@ fun ControlPanel(
         if (state.collapsed) return@Column
 
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Chip("Inv", bg = if (!replace) Amber else Color(0x33FFFFFF), color = if (!replace) Color.Black else Color.White) { state.switchMode(PanelMode.INV) }
+            Chip("Replace", bg = if (replace) Amber else Color(0x33FFFFFF), color = if (replace) Color.Black else Color.White) { state.switchMode(PanelMode.REPLACE) }
+        }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Chip(if (state.gridOn) "Grid ✓" else "Grid") { state.gridOn = !state.gridOn }
-            Chip(if (Repository.allTags) "Tags ✓" else "Tags") { Repository.saveAllTags(!Repository.allTags) }
-            Chip(if (state.mapping) "Map ✓" else "Map", bg = if (state.mapping) Amber else Color(0x33FFFFFF),
-                color = if (state.mapping) Color.Black else Color.White) { state.mapping = !state.mapping }
+            if (replace) {
+                Chip(if (state.auto) "Auto ✓" else "Auto", bg = if (state.auto) Emerald else Color(0x33FFFFFF),
+                    color = if (state.auto) Color.Black else Color.White) { state.auto = !state.auto }
+                Chip("Clear") { state.replace = state.replace.cleared() }
+            } else {
+                Chip(if (Repository.allTags) "Tags ✓" else "Tags") { Repository.saveAllTags(!Repository.allTags) }
+                Chip(if (state.mapping) "Map ✓" else "Map", bg = if (state.mapping) Amber else Color(0x33FFFFFF),
+                    color = if (state.mapping) Color.Black else Color.White) { state.mapping = !state.mapping }
+            }
             Chip("⚙") { onCalibrate() }
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Chip(board.filter + " ▾") { state.filterListOpen = !state.filterListOpen; state.presetListOpen = false; state.accountListOpen = false }
-            Chip(BoardKey.pageLabel(board.page)) { Repository.nextPage(); state.onBoardSwitched() }
+            if (!replace) {
+                Chip(board.filter + " ▾") { state.filterListOpen = !state.filterListOpen; state.presetListOpen = false; state.accountListOpen = false }
+                Chip(BoardKey.pageLabel(board.page)) { Repository.nextPage(); state.onBoardSwitched() }
+            }
             if (Repository.accounts.size > 1) {
                 Chip(Repository.activeAccount.name + " ▾", modifier = Modifier.weight(1f, fill = false)) {
                     state.accountListOpen = !state.accountListOpen; state.filterListOpen = false; state.presetListOpen = false
@@ -222,7 +315,14 @@ fun ControlPanel(
             }
         }
 
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (replace) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Slot #${state.replace.active + 1}", color = Color.White, fontSize = 12.sp)
+                Chip("◄") { state.replace = state.replace.step(-1) }
+                Chip("►") { state.replace = state.replace.step(1) }
+                if (!state.auto) Chip("Read", bg = Emerald, color = Color.Black) { onReadOnce() }
+            }
+        } else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Cell ${state.selected.row + 1},${state.selected.col + 1}", color = Color.White, fontSize = 12.sp)
             Chip("◀") { state.selected = GridGeometry.next(state.selected, -1) }
             Chip("▶") { state.selected = GridGeometry.next(state.selected, 1) }
@@ -262,13 +362,15 @@ private fun Banner(text: String, bg: Color, onDismiss: () -> Unit) {
 
 /** Draggable / resizable calibration of the 5x4 grid bounds and the substat OCR box. */
 @Composable
-fun CalibrationScreen(screenW: Int, screenH: Int, onSave: (NRect, NRect) -> Unit, onCancel: () -> Unit) {
+fun CalibrationScreen(screenW: Int, screenH: Int, replace: Boolean, onSave: (NRect, NRect) -> Unit, onCancel: () -> Unit) {
     val start = Repository.calibration
-    var grid by remember { mutableStateOf(start.grid.toPx(screenW, screenH)) }
-    var ocr by remember { mutableStateOf(start.ocr.toPx(screenW, screenH)) }
+    val defaults = com.souls.gear.core.Calibration.DEFAULT
+    val rows = if (replace) 2 else Slot.ROWS
+    var grid by remember { mutableStateOf((if (replace) start.replaceGrid else start.grid).toPx(screenW, screenH)) }
+    var ocr by remember { mutableStateOf((if (replace) start.replaceOcr else start.ocr).toPx(screenW, screenH)) }
     Box(Modifier.fillMaxSize().background(Color(0x66000000))) {
-        EditableRect("Gear grid 5×4", Emerald, grid, screenW, screenH, grid = true) { grid = it }
-        EditableRect("Substat OCR box", Color(0xFF40C4FF), ocr, screenW, screenH, grid = false) { ocr = it }
+        EditableRect(if (replace) "Replace grid 5×2" else "Gear grid 5×4", Emerald, grid, screenW, screenH, grid = true, rows = rows) { grid = it }
+        EditableRect(if (replace) "Candidate OCR box" else "Substat OCR box", Color(0xFF40C4FF), ocr, screenW, screenH, grid = false) { ocr = it }
         Row(
             Modifier.align(Alignment.TopCenter).padding(top = 52.dp)
                 .background(PillBg, RoundedCornerShape(20.dp)).padding(8.dp),
@@ -276,8 +378,8 @@ fun CalibrationScreen(screenW: Int, screenH: Int, onSave: (NRect, NRect) -> Unit
         ) {
             Chip("Save", color = Color.Black, bg = Emerald) { onSave(grid.toNorm(screenW, screenH), ocr.toNorm(screenW, screenH)) }
             Chip("Reset") {
-                grid = com.souls.gear.core.Calibration.DEFAULT.grid.toPx(screenW, screenH)
-                ocr = com.souls.gear.core.Calibration.DEFAULT.ocr.toPx(screenW, screenH)
+                grid = (if (replace) defaults.replaceGrid else defaults.grid).toPx(screenW, screenH)
+                ocr = (if (replace) defaults.replaceOcr else defaults.ocr).toPx(screenW, screenH)
             }
             Chip("Cancel", onClick = onCancel)
         }
@@ -291,7 +393,7 @@ private fun PxRect.toNorm(w: Int, h: Int) = NRect(l / w, t / h, r / w, b / h)
 
 @Composable
 private fun EditableRect(
-    label: String, color: Color, rect: PxRect, screenW: Int, screenH: Int, grid: Boolean, onChange: (PxRect) -> Unit,
+    label: String, color: Color, rect: PxRect, screenW: Int, screenH: Int, grid: Boolean, rows: Int = Slot.ROWS, onChange: (PxRect) -> Unit,
 ) {
     val d = LocalDensity.current
     val minPx = 80f
@@ -305,7 +407,7 @@ private fun EditableRect(
             .drawBehind {
                 if (grid) {
                     for (i in 1 until Slot.COLS) drawLine(color.copy(alpha = 0.5f), Offset(size.width * i / Slot.COLS, 0f), Offset(size.width * i / Slot.COLS, size.height))
-                    for (i in 1 until Slot.ROWS) drawLine(color.copy(alpha = 0.5f), Offset(0f, size.height * i / Slot.ROWS), Offset(size.width, size.height * i / Slot.ROWS))
+                    for (i in 1 until rows) drawLine(color.copy(alpha = 0.5f), Offset(0f, size.height * i / rows), Offset(size.width, size.height * i / rows))
                 }
             }
             .pointerInput(Unit) {

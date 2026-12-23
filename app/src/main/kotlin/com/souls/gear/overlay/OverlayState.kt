@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.souls.gear.core.BoardKey
 import com.souls.gear.core.GearItem
+import com.souls.gear.core.ReplaceSession
 import com.souls.gear.core.Slot
 
 sealed interface Banner {
@@ -16,6 +17,8 @@ sealed interface Banner {
     data class Shifted(val board: BoardKey, val slot: Slot, val expected: String, val seen: String, val pending: GearItem) : Banner
 }
 
+enum class PanelMode { INV, REPLACE }
+
 class OverlayState {
     var mapping by mutableStateOf(false)
     var collapsed by mutableStateOf(false)
@@ -26,6 +29,13 @@ class OverlayState {
     var markersVisible by mutableStateOf(true)
     /** User Grid toggle. */
     var gridOn by mutableStateOf(true)
+    var mode by mutableStateOf(PanelMode.INV)
+    /** Replace mode: live OCR sweep of the candidate piece. */
+    var auto by mutableStateOf(true)
+    /** Replace mode: temporary labels on the 5x2 picker (never saved). */
+    var replace by mutableStateOf(ReplaceSession())
+    /** True while the calibration screen is open (pauses the sweep). */
+    var calibrating by mutableStateOf(false)
     var busy by mutableStateOf(false)
     var selected by mutableStateOf(Slot(0, 0))
     var banner by mutableStateOf<Banner?>(null)
@@ -33,5 +43,13 @@ class OverlayState {
     var captureStopped by mutableStateOf(false)
 
     /** Filter / page / account changed: drop the stale cursor and banner. */
+    fun switchMode(m: PanelMode) {
+        if (m == mode) return
+        mode = m
+        banner = null
+        presetListOpen = false; filterListOpen = false; accountListOpen = false
+        if (m == PanelMode.REPLACE) { auto = true; replace = ReplaceSession() }
+    }
+
     fun onBoardSwitched() { selected = Slot(0, 0); banner = null }
 }

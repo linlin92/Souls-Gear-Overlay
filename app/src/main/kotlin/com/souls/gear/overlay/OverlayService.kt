@@ -33,13 +33,13 @@ import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.souls.gear.core.BoardKey
-import com.souls.gear.core.Calibration
 import com.souls.gear.core.DriftDetector
 import com.souls.gear.core.DriftResult
 import com.souls.gear.core.GearItem
 import com.souls.gear.core.EquipType
 import com.souls.gear.core.GridGeometry
 import com.souls.gear.core.NRect
+import com.souls.gear.core.Slot
 import com.souls.gear.core.SubstatParser
 import com.souls.gear.core.TagFormatter
 import com.souls.gear.data.Repository
@@ -48,7 +48,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.withContext
+import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.launch
 
 /** Hosts the floating overlay windows and the on-demand MediaProjection frame grab. */
@@ -101,6 +106,32 @@ class OverlayService : Service() {
         owner.start()
         addMarkerWindow()
         addPanelWindow()
+        // Auto-watch: runs only in Replace mode with Auto on; collectLatest cancels it on any change.
+        scope.launch {
+            snapshotFlow { state.mode == PanelMode.REPLACE && state.auto && !state.captureStopped && !state.calibrating }
+                .distinctUntilChanged()
+                .collectLatest { on -> if (on) while (true) { watchOnce(); delay(WATCH_INTERVAL_MS) } }
+        }
+    }
+
+    /** One sweep: grab a frame, OCR only the candidate column, stamp the active slot, recycle everything. */
+    private suspend fun watchOnce() {
+        val frame = withContext(Dispatchers.Default) { capturer?.grab() } ?: return
+        try {
+            val text = ocr!!.read(frame, Repository.calibration.replaceOcr)
+            state.replace = state.replace.offer(SubstatParser.parse(text))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // transient OCR failure: try again next tick
+        } finally {
+            frame.recycle()
+        }
+    }
+
+    private fun readOnce() {
+        if (state.captureStopped) { state.banner = Banner.Error(CAPTURE_STOPPED_MSG); return }
+        scope.launch { watchOnce() }
     }
 
     private fun startForegroundWithType() {
@@ -171,6 +202,7 @@ class OverlayService : Service() {
                 state = state,
                 onDrag = { dx, dy -> p.x += dx.toInt(); p.y += dy.toInt(); wm.updateViewLayout(panel, p) },
                 onScan = { scan(state.selected) },
+                onReadOnce = ::readOnce,
                 onConfirmUpdate = ::confirmUpdate,
                 onCalibrate = ::openCalibration,
                 onStop = ::stopSelf,
@@ -178,7 +210,13 @@ class OverlayService : Service() {
         }
         // Best effort (unverified on device): outside taps may carry coordinates -> auto-pick the cell, then scan.
         v.setOnTouchListener { _, e ->
-            if (e.action == MotionEvent.ACTION_OUTSIDE && (e.rawX != 0f || e.rawY != 0f) && state.mapping && !state.collapsed && calibration == null) {
+            val live = e.action == MotionEvent.ACTION_OUTSIDE && (e.rawX != 0f || e.rawY != 0f) && !state.collapsed && calibration == null
+            if (live && state.mode == PanelMode.REPLACE) {
+                // Picking a candidate in the game's 5x2 grid: follow it as the active session slot.
+                GridGeometry.cellAt(Repository.calibration.replaceGrid, e.rawX / screenW, e.rawY / screenH, rows = 2)?.let { s ->
+                    state.replace = state.replace.select(s.row * Slot.COLS + s.col)
+                }
+            } else if (live && state.mapping) {
                 GridGeometry.cellAt(Repository.calibration.grid, e.rawX / screenW, e.rawY / screenH)?.let { slot ->
                     state.selected = slot
                     scope.launch { delay(PANE_OPEN_DELAY_MS); scan(slot) }
@@ -266,14 +304,20 @@ class OverlayService : Service() {
 
     private fun openCalibration() {
         if (calibration != null) return
+        val replace = state.mode == PanelMode.REPLACE
         val v = compose {
             CalibrationScreen(
-                screenW, screenH,
-                onSave = { g: NRect, o: NRect -> Repository.saveCalibration(Calibration(g, o)); closeCalibration() },
+                screenW, screenH, replace,
+                onSave = { g: NRect, o: NRect ->
+                    val c = Repository.calibration
+                    Repository.saveCalibration(if (replace) c.copy(replaceGrid = g, replaceOcr = o) else c.copy(grid = g, ocr = o))
+                    closeCalibration()
+                },
                 onCancel = ::closeCalibration,
             )
         }
         calibration = v
+        state.calibrating = true
         setOverlaysVisible(false)
         wm.addView(v, params(touchable = true, full = true))
     }
@@ -281,6 +325,7 @@ class OverlayService : Service() {
     private fun closeCalibration() {
         calibration?.let { runCatching { wm.removeView(it) } }
         calibration = null
+        state.calibrating = false
         setOverlaysVisible(true)
     }
 
@@ -329,6 +374,7 @@ class OverlayService : Service() {
         private const val CAPTURE_STOPPED_MSG = "Screen capture stopped by Android — restart overlay from the app"
         private const val HIDE_SETTLE_MS = 250L
         private const val PANE_OPEN_DELAY_MS = 700L
+        private const val WATCH_INTERVAL_MS = 600L
 
         fun start(context: Context, resultCode: Int, data: Intent) {
             context.startForegroundService(

@@ -11,7 +11,6 @@ import com.souls.gear.core.BoardStore
 import com.souls.gear.core.Calibration
 import com.souls.gear.core.EquipType
 import com.souls.gear.core.GearItem
-import com.souls.gear.core.NRect
 import com.souls.gear.core.Preset
 import com.souls.gear.core.Slot
 import com.souls.gear.core.StatType
@@ -20,10 +19,13 @@ import com.souls.gear.core.TagFormatter
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import com.souls.gear.data.PresetCodec.objects
+import com.souls.gear.data.PresetCodec.strings
 import java.util.UUID
 
 /** Process-wide, file-backed (local JSON only) state shared by the activity and overlay service. */
 object Repository {
+    const val HERO_MAX = 14
     private var file: File? = null
 
     var book by mutableStateOf(AccountBook.fresh()); private set
@@ -89,6 +91,10 @@ object Repository {
         a.copy(presets = left, selectedPresetId = if (a.selectedPresetId == id) left.firstOrNull()?.id else a.selectedPresetId)
     }
 
+    fun setHeroLabel(id: String, board: BoardKey, slot: Slot, label: String) = editPresets { ps ->
+        ps.map { if (it.id != id) it else it.withHero(board, slot, label.take(HERO_MAX)) }
+    }
+
     fun toggleInPreset(id: String, board: BoardKey, slot: Slot) = editPresets { ps ->
         ps.map { if (it.id != id) it else it.toggled(board, slot) }
     }
@@ -108,8 +114,7 @@ object Repository {
     // --- JSON ---
     private fun encode() = JSONObject().apply {
         put("allTags", allTags)
-        put("grid", rect(calibration.grid))
-        put("ocr", rect(calibration.ocr))
+        PresetCodec.encodeCalibration(calibration, this)
         put("activeAccountId", book.activeId)
         put("accounts", JSONArray(book.accounts.map(::encodeAccount)))
     }
@@ -126,13 +131,7 @@ object Repository {
         put("activePage", store.activePage)
         put("pageCount", store.pageCount)
         put("filters", JSONArray(store.filters))
-        put("presets", JSONArray(presets.map { p ->
-            JSONObject().put("id", p.id).put("name", p.name).put("boards", JSONArray(
-                p.boards.filterValues { it.isNotEmpty() }.map { (b, slots) ->
-                    JSONObject().put("filter", b.filter).put("page", b.page).put("slots", JSONArray(slots.map { it.key }))
-                },
-            ))
-        }))
+        put("presets", JSONArray(presets.map(PresetCodec::encode)))
         put("gear", JSONArray(store.boards.flatMap { (b, items) -> items.values.map { b to it } }.map { (b, g) ->
             JSONObject()
                 .put("filter", b.filter)
@@ -152,10 +151,7 @@ object Repository {
     private fun decode(text: String) {
         val o = JSONObject(text)
         allTags = o.optBoolean("allTags", true)
-        calibration = Calibration(
-            o.optJSONObject("grid")?.let(::rect) ?: Calibration.DEFAULT.grid,
-            o.optJSONObject("ocr")?.let(::rect) ?: Calibration.DEFAULT.ocr,
-        )
+        calibration = PresetCodec.decodeCalibration(o)
         val list = o.optJSONArray("accounts").objects().map { decodeAccount(it, it.getString("id"), it.optString("name", "Main")) }
         book = if (list.isEmpty()) {
             // Legacy file without accounts: everything belongs to the default "Main" account.
@@ -168,17 +164,7 @@ object Repository {
     }
 
     private fun decodeAccount(o: JSONObject, id: String, name: String): AccountProfile {
-        val presets = o.optJSONArray("presets").objects().map { p ->
-            // Old format: a flat "slots" list belongs to the legacy board (INT / Top).
-            val boards = p.optJSONArray("boards").objects().associate { b ->
-                BoardKey(b.getString("filter"), b.getInt("page")) to
-                    b.getJSONArray("slots").strings().mapNotNull(Slot::fromKey).toSet()
-            }.ifEmpty {
-                p.optJSONArray("slots")?.strings()?.mapNotNull(Slot::fromKey)?.toSet()
-                    ?.takeIf { it.isNotEmpty() }?.let { mapOf(BoardKey.LEGACY to it) } ?: emptyMap()
-            }
-            Preset(p.getString("id"), p.getString("name"), boards)
-        }
+        val presets = o.optJSONArray("presets").objects().map(PresetCodec::decode)
         val entries = o.optJSONArray("gear").objects().mapNotNull { g ->
             val slot = Slot.fromKey(g.getString("slot")) ?: return@mapNotNull null
             val substats = g.getJSONArray("substats").objects().mapNotNull { s ->
@@ -209,12 +195,4 @@ object Repository {
         return AccountProfile(id, name, presets, store, sel).normalized()
     }
 
-    private fun rect(r: NRect) = JSONObject()
-        .put("l", r.left.toDouble()).put("t", r.top.toDouble()).put("r", r.right.toDouble()).put("b", r.bottom.toDouble())
-
-    private fun rect(o: JSONObject) =
-        NRect(o.getDouble("l").toFloat(), o.getDouble("t").toFloat(), o.getDouble("r").toFloat(), o.getDouble("b").toFloat())
-
-    private fun JSONArray?.objects(): List<JSONObject> = this?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } } ?: emptyList()
-    private fun JSONArray.strings(): List<String> = (0 until length()).map { getString(it) }
 }

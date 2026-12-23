@@ -74,15 +74,30 @@ data class GearItem(
 }
 
 /** Preset membership is stored per board, so a preset can differ for each filter/page. */
-data class Preset(val id: String, val name: String, val boards: Map<BoardKey, Set<Slot>> = emptyMap()) {
+data class Preset(
+    val id: String,
+    val name: String,
+    val boards: Map<BoardKey, Set<Slot>> = emptyMap(),
+    /** Optional hero/role label per piece (e.g. "Lilith"); absent = "". */
+    val heroes: Map<BoardKey, Map<Slot, String>> = emptyMap(),
+) {
     fun slotsOn(board: BoardKey): Set<Slot> = boards[board] ?: emptySet()
+    fun heroLabel(board: BoardKey, slot: Slot): String = heroes[board]?.get(slot) ?: ""
 
     fun toggled(board: BoardKey, slot: Slot): Preset {
         val cur = slotsOn(board)
-        return copy(boards = boards + (board to if (slot in cur) cur - slot else cur + slot))
+        val removing = slot in cur
+        return copy(boards = boards + (board to if (removing) cur - slot else cur + slot))
+            .let { if (removing) it.withHero(board, slot, "") else it }
     }
 
-    fun cleared(keep: (BoardKey) -> Boolean = { false }): Preset = copy(boards = boards.filterKeys(keep))
+    fun withHero(board: BoardKey, slot: Slot, label: String): Preset {
+        val m = (heroes[board] ?: emptyMap()).let { if (label.isBlank()) it - slot else it + (slot to label.trim()) }
+        return copy(heroes = if (m.isEmpty()) heroes - board else heroes + (board to m))
+    }
+
+    fun cleared(keep: (BoardKey) -> Boolean = { false }): Preset =
+        copy(boards = boards.filterKeys(keep), heroes = heroes.filterKeys(keep))
 }
 
 /** Fractions (0..1) of the screen, so calibration survives any resolution/aspect ratio. */
@@ -91,7 +106,16 @@ data class NRect(val left: Float, val top: Float, val right: Float, val bottom: 
     val height: Float get() = bottom - top
 }
 
-data class Calibration(val grid: NRect, val ocr: NRect) {
+/**
+ * [grid]/[ocr] are for the inventory (5x4) screen; [replaceGrid]/[replaceOcr] for the
+ * "Choose the equipment to replace" screen (5x2 picker + candidate substat column).
+ */
+data class Calibration(
+    val grid: NRect,
+    val ocr: NRect,
+    val replaceGrid: NRect = NRect(0.08f, 0.58f, 0.92f, 0.74f),
+    val replaceOcr: NRect = NRect(0.51f, 0.48f, 0.90f, 0.56f),
+) {
     companion object {
         val DEFAULT = Calibration(
             grid = NRect(0.04f, 0.20f, 0.96f, 0.77f),
