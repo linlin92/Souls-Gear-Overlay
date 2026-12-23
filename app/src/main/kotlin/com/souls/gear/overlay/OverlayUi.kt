@@ -270,7 +270,7 @@ fun CalibrationScreen(screenW: Int, screenH: Int, onSave: (NRect, NRect) -> Unit
         EditableRect("Gear grid 5×4", Emerald, grid, screenW, screenH, grid = true) { grid = it }
         EditableRect("Substat OCR box", Color(0xFF40C4FF), ocr, screenW, screenH, grid = false) { ocr = it }
         Row(
-            Modifier.align(Alignment.TopCenter).padding(top = 40.dp)
+            Modifier.align(Alignment.TopCenter).padding(top = 52.dp)
                 .background(PillBg, RoundedCornerShape(20.dp)).padding(8.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
