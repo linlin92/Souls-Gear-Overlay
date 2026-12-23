@@ -54,6 +54,9 @@ object Repository {
     private fun editPresets(f: (List<Preset>) -> List<Preset>) = edit { it.copy(presets = f(it.presets)) }
 
     fun putGear(board: BoardKey, item: GearItem) = editStore { it.put(board, item) }
+    fun setEquipType(board: BoardKey, slot: Slot, type: EquipType?) = editStore { st ->
+        st.gearOn(board)[slot]?.let { st.put(board, it.copy(equipType = type)) } ?: st
+    }
     fun setCustomTag(board: BoardKey, slot: Slot, tag: String?) = editStore { it.setCustomTag(board, slot, tag) }
 
     fun clearBoard(board: BoardKey) = edit { a ->

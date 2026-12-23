@@ -37,6 +37,7 @@ import com.souls.gear.core.Calibration
 import com.souls.gear.core.DriftDetector
 import com.souls.gear.core.DriftResult
 import com.souls.gear.core.GearItem
+import com.souls.gear.core.EquipType
 import com.souls.gear.core.GridGeometry
 import com.souls.gear.core.NRect
 import com.souls.gear.core.SubstatParser
@@ -202,9 +203,14 @@ class OverlayService : Service() {
                 val frame = capturer?.grab()
                 state.markersVisible = true
                 if (frame == null) { state.banner = Banner.Error("No frame captured yet - try again"); return@launch }
-                val text = ocr!!.read(frame, Repository.calibration.ocr)
+                val box = Repository.calibration.ocr
+                val text = ocr!!.read(frame, box)
+                // Popup subtitle ("Agility Weapon") sits above the OCR box; a miss is non-fatal.
+                val header = runCatching {
+                    ocr!!.read(frame, NRect(0.15f, (box.top - 0.30f).coerceAtLeast(0.05f), 0.95f, box.top))
+                }.getOrDefault("")
                 frame.recycle()
-                handleScan(board, slot, text)
+                handleScan(board, slot, text, SubstatParser.parseEquipType(header))
             } catch (e: Exception) {
                 state.banner = Banner.Error("Scan failed: ${e.message}")
             } finally {
@@ -214,7 +220,7 @@ class OverlayService : Service() {
         }
     }
 
-    private fun handleScan(board: BoardKey, slot: com.souls.gear.core.Slot, text: String) {
+    private fun handleScan(board: BoardKey, slot: com.souls.gear.core.Slot, text: String, equipType: EquipType? = null) {
         val seen = SubstatParser.parse(text)
         if (seen.isEmpty()) {
             val snip = text.lines().map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" / ").take(80)
@@ -228,7 +234,7 @@ class OverlayService : Service() {
         val existing = Repository.store.gearOn(board)[slot]
         val fresh = GearItem(
             slot = slot,
-            equipType = existing?.equipType,
+            equipType = equipType ?: existing?.equipType,
             refine = SubstatParser.parseRefine(text) ?: existing?.refine,
             substats = seen,
             tag = TagFormatter.compactTag(seen),

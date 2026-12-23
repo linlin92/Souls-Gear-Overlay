@@ -34,6 +34,18 @@ object SubstatParser {
         return out.values.toList()
     }
 
+    /** Equipment type from a popup subtitle such as "Agility Weapon" or "Strength Helmet". */
+    fun parseEquipType(text: String): EquipType? {
+        val words = text.lowercase().split(Regex("[^a-z]+")).filter { it.isNotEmpty() }.toSet()
+        return when {
+            "weapon" in words -> EquipType.WEAPON
+            "helmet" in words || "hat" in words -> EquipType.HAT
+            "armor" in words || "armour" in words || "robe" in words -> EquipType.ROBE
+            "boots" in words || "boot" in words -> EquipType.BOOTS
+            else -> null
+        }
+    }
+
     /** First standalone "+200"-style line, if present. */
     fun parseRefine(text: String): Int? =
         text.lines().firstNotNullOfOrNull { refine.matchEntire(it)?.groupValues?.get(1)?.toIntOrNull() }

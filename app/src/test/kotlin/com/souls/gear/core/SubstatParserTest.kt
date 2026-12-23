@@ -64,4 +64,14 @@ class SubstatParserTest {
         assertEquals(200, SubstatParser.parseRefine("Staff\n+200\nATK 5"))
         assertNull(SubstatParser.parseRefine("ATK +5%"))
     }
+
+    @Test fun equipType() {
+        assertEquals(EquipType.WEAPON, SubstatParser.parseEquipType("Agility Weapon"))
+        assertEquals(EquipType.HAT, SubstatParser.parseEquipType("Strength Helmet"))
+        assertEquals(EquipType.HAT, SubstatParser.parseEquipType("Strength Hat"))
+        assertEquals(EquipType.ROBE, SubstatParser.parseEquipType("Strength Armor"))
+        assertEquals(EquipType.ROBE, SubstatParser.parseEquipType("Intelligence Robe"))
+        assertEquals(EquipType.BOOTS, SubstatParser.parseEquipType("Intelligence Boots"))
+        assertNull(SubstatParser.parseEquipType("Mythic +200"))
+    }
 }

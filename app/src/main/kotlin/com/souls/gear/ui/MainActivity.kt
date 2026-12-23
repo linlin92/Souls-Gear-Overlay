@@ -12,7 +12,14 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -42,7 +49,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.souls.gear.R
 import com.souls.gear.core.BoardKey
+import com.souls.gear.core.EquipType
+import com.souls.gear.core.GearItem
 import com.souls.gear.core.GearLibrary
 import com.souls.gear.core.Preset
 import com.souls.gear.core.Slot
@@ -255,20 +265,14 @@ private fun GearTagEditor() {
     Text("Edit piece labels - ${board.label} (auto tag: Refinement Options only)", style = MaterialTheme.typography.labelLarge)
     Repository.gear.values.sortedBy { it.slot.row * Slot.COLS + it.slot.col }.forEach { g ->
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("(${g.slot.row + 1},${g.slot.col + 1}) ${g.label}" + if (g.customTag != null) " ✎" else "", Modifier.weight(1f))
+            GearHeader(board, g)
+            Text(g.label + if (g.customTag != null) " ✎" else "", Modifier.weight(1f))
             TextButton(onClick = { editing = g.slot }) { Text("Edit") }
         }
     }
     editing?.let { slot ->
         val item = Repository.gear[slot] ?: return@let
-        var text by remember(slot) { mutableStateOf(item.customTag ?: "") }
-        AlertDialog(
-            onDismissRequest = { editing = null },
-            title = { Text("Label for (${slot.row + 1},${slot.col + 1})") },
-            text = { OutlinedTextField(text, { text = it }, singleLine = true, label = { Text("e.g. ACC, PR, Normal, Blue, Mimic") }, supportingText = { Text("Leave empty to use auto tag ${item.tag}") }) },
-            confirmButton = { TextButton(onClick = { Repository.setCustomTag(board, slot, text); editing = null }) { Text("Save") } },
-            dismissButton = { TextButton(onClick = { editing = null }) { Text("Cancel") } },
-        )
+        EditPieceDialog(board, item, onDone = { editing = null })
     }
 }
 
@@ -367,9 +371,9 @@ private fun GearLibraryView() {
                 }
                 items(rows, key = { "${board.filter}-${board.page}-${it.item.slot.key}" }) { e ->
                     val g = e.item
-                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        GearHeader(board, g, showPage = true)
                         Column(Modifier.weight(1f)) {
-                            Text("${board.filter} · ${BoardKey.pageLabel(board.page)} · (${g.slot.row + 1},${g.slot.col + 1})", style = MaterialTheme.typography.bodySmall)
                             Text(
                                 g.label,
                                 style = MaterialTheme.typography.labelLarge,
@@ -388,13 +392,95 @@ private fun GearLibraryView() {
 
     editing?.let { (board, slot) ->
         val item = account.store.gearOn(board)[slot] ?: return@let
-        var text by remember(board, slot) { mutableStateOf(item.customTag ?: "") }
-        AlertDialog(
-            onDismissRequest = { editing = null },
-            title = { Text("Label for ${board.label} (${slot.row + 1},${slot.col + 1})") },
-            text = { OutlinedTextField(text, { text = it }, singleLine = true, label = { Text("e.g. ACC, PR, Normal, Blue, Mimic") }, supportingText = { Text("Leave empty to use auto tag ${item.tag}") }) },
-            confirmButton = { TextButton(onClick = { Repository.setCustomTag(board, slot, text); editing = null }) { Text("Save") } },
-            dismissButton = { TextButton(onClick = { editing = null }) { Text("Cancel") } },
-        )
+        EditPieceDialog(board, item, onDone = { editing = null })
+    }
+}
+
+@Composable
+private fun EditPieceDialog(board: BoardKey, item: GearItem, onDone: () -> Unit) {
+    var text by remember(board, item.slot) { mutableStateOf(item.customTag ?: "") }
+    var type by remember(board, item.slot) { mutableStateOf(item.equipType) }
+    AlertDialog(
+        onDismissRequest = onDone,
+        title = { Text("Edit ${board.label} #${cellNumber(item.slot)}") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(text, { text = it }, singleLine = true, label = { Text("e.g. ACC, PR, Normal, Blue, Mimic") }, supportingText = { Text("Leave empty to use auto tag ${item.tag}") })
+                Text("Type", style = MaterialTheme.typography.labelLarge)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    EQUIP_CHIPS.forEach { (t, name) ->
+                        FilterChip(selected = type == t, onClick = { type = if (type == t) null else t }, label = { Text(name) })
+                    }
+                    FilterChip(selected = type == null, onClick = { type = null }, label = { Text("None") })
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                Repository.setCustomTag(board, item.slot, text)
+                if (type != item.equipType) Repository.setEquipType(board, item.slot, type)
+                onDone()
+            }) { Text("Save") }
+        },
+        dismissButton = { TextButton(onClick = onDone) { Text("Cancel") } },
+    )
+}
+
+private val EQUIP_CHIPS = listOf(
+    EquipType.WEAPON to "Weapon", EquipType.HAT to "Helmet", EquipType.ROBE to "Armor", EquipType.BOOTS to "Boots",
+)
+
+private fun cellNumber(slot: Slot) = slot.row * Slot.COLS + slot.col + 1
+
+private fun classIcon(filter: String): Int? = when (filter.uppercase()) {
+    "STR" -> R.drawable.ic_class_str
+    "AGI" -> R.drawable.ic_class_agi
+    "INT" -> R.drawable.ic_class_int
+    else -> null
+}
+
+private fun gearIcon(filter: String, type: EquipType?): Int? {
+    if (type == null) return null
+    return when (filter.uppercase()) {
+        "STR" -> when (type) {
+            EquipType.WEAPON -> R.drawable.ic_gear_str_weapon; EquipType.HAT -> R.drawable.ic_gear_str_hat
+            EquipType.ROBE -> R.drawable.ic_gear_str_robe; EquipType.BOOTS -> R.drawable.ic_gear_str_boots
+        }
+        "AGI" -> when (type) {
+            EquipType.WEAPON -> R.drawable.ic_gear_agi_weapon; EquipType.HAT -> R.drawable.ic_gear_agi_hat
+            EquipType.ROBE -> R.drawable.ic_gear_agi_robe; EquipType.BOOTS -> R.drawable.ic_gear_agi_boots
+        }
+        "INT" -> when (type) {
+            EquipType.WEAPON -> R.drawable.ic_gear_int_weapon; EquipType.HAT -> R.drawable.ic_gear_int_hat
+            EquipType.ROBE -> R.drawable.ic_gear_int_robe; EquipType.BOOTS -> R.drawable.ic_gear_int_boots
+        }
+        else -> null
+    }
+}
+
+/** Mythic gold tile with the gear sprite, class icon and cell number. */
+@Composable
+private fun GearHeader(board: BoardKey, g: GearItem, showPage: Boolean = false) {
+    val tileShape = RoundedCornerShape(10.dp)
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Box(
+            Modifier.size(42.dp)
+                .background(Brush.verticalGradient(listOf(Color(0xFFF2C94C), Color(0xFFC68B17))), tileShape)
+                .border(1.dp, Color(0xFFFFE899), tileShape)
+                .padding(3.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            (gearIcon(board.filter, g.equipType) ?: classIcon(board.filter))?.let {
+                Image(painterResource(it), contentDescription = null, modifier = Modifier.fillMaxWidth())
+            } ?: Text("?", color = Color(0x99000000), style = MaterialTheme.typography.titleMedium)
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            classIcon(board.filter)?.let { Image(painterResource(it), contentDescription = board.filter, modifier = Modifier.size(18.dp)) }
+                ?: Text(board.filter, style = MaterialTheme.typography.labelSmall)
+            Text(
+                (if (showPage) "${BoardKey.pageLabel(board.page)} " else "") + "#${cellNumber(g.slot)}",
+                style = MaterialTheme.typography.labelMedium,
+            )
+        }
     }
 }
