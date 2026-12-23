@@ -22,4 +22,14 @@ describe('JSON export/import', () => {
     d.profiles[0].gear['AGI-Bot'] = { 99: makeGear(null, []) as any }
     expect(importJson(exportJson(d)).profiles[0].gear['AGI-Bot']).toEqual({})
   })
+  it('ignores prototype keys, unknown boards/stats and malformed presets', () => {
+    const evil = '{"version":1,"activeProfileId":"a","profiles":[{"id":"a","name":"n",' +
+      '"gear":{"__proto__":{"1":{"substats":[]}},"STR-Top":{"1":{"type":"Helmet","substats":[{"code":"__proto__","value":1},{"code":"ATK","value":2}]},"2":null}},' +
+      '"presets":[{"id":"p","name":"x","members":{"STR-Top":"oops","AGI-Top":[1,1,99,"a"],"__proto__":[1]}}]}]}'
+    const p = importJson(evil).profiles[0]
+    expect(Object.getPrototypeOf(p.gear)).toBe(Object.prototype)
+    expect(Object.keys(p.gear)).toEqual(['STR-Top'])
+    expect(p.gear['STR-Top']![1].substats).toEqual([{ code: 'ATK', value: 2, percent: false }])
+    expect(p.presets[0].members).toEqual({ 'AGI-Top': [1] })
+  })
 })

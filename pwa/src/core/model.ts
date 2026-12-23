@@ -1,7 +1,7 @@
-import { autoTag } from './parser'
+import { autoTag, STAT_LABELS } from './parser'
 import {
   type AppData, type BoardKey, type Gear, type Preset, type Profile, type Substat,
-  GEAR_TYPES, SLOT_COUNT,
+  CLASSES, GEAR_TYPES, PAGES, SLOT_COUNT, boardKey,
 } from './types'
 
 export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36)
@@ -44,6 +44,11 @@ export function describeSlots(slots: number[], p: Profile, b: BoardKey): string 
 // ---- JSON backup ----
 export const exportJson = (d: AppData) => JSON.stringify(d, null, 2)
 
+const BOARDS: BoardKey[] = CLASSES.flatMap((c) => PAGES.map((p) => boardKey(c, p)))
+const MAX_TEXT = 200
+const str = (v: unknown, max = MAX_TEXT) => (typeof v === 'string' ? v.slice(0, max) : null)
+const isSlot = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 1 && (n as number) <= SLOT_COUNT
+
 const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === 'object' && !Array.isArray(v)
 
 /** Validates and sanitizes a backup; throws with a readable message on bad input. */
@@ -55,24 +60,33 @@ export function importJson(text: string): AppData {
   const profiles: Profile[] = raw.profiles.map((rp: any): Profile => {
     if (!isObj(rp) || typeof rp.id !== 'string' || typeof rp.name !== 'string') throw new Error('Bad profile entry')
     const gear: Profile['gear'] = {}
-    for (const [bk, slots] of Object.entries(isObj(rp.gear) ? rp.gear : {})) {
+    for (const bk of BOARDS) {
+      const slots = isObj(rp.gear) && isObj(rp.gear[bk]) ? rp.gear[bk] : null
+      if (!slots) continue
       const m: Record<number, Gear> = {}
-      for (const [s, g] of Object.entries(slots as object)) {
+      for (const [s, g] of Object.entries(slots)) {
         const n = Number(s)
-        if (!Number.isInteger(n) || n < 1 || n > SLOT_COUNT || !isObj(g)) continue
-        const substats: Substat[] = (Array.isArray(g.substats) ? g.substats : [])
-          .filter((x: any) => isObj(x) && typeof x.code === 'string' && Number.isFinite(x.value))
+        if (!isSlot(n) || !isObj(g)) continue
+        const substats: Substat[] = (Array.isArray(g.substats) ? g.substats : []).slice(0, 10)
+          .filter((x: any) => isObj(x) && typeof x.code === 'string' && Object.prototype.hasOwnProperty.call(STAT_LABELS, x.code) && Number.isFinite(x.value))
           .map((x: any) => ({ code: x.code, value: x.value, percent: !!x.percent }))
         const type = GEAR_TYPES.includes(g.type) ? g.type : null
-        m[n] = makeGear(type, substats, typeof g.customTag === 'string' ? g.customTag : undefined)
+        m[n] = makeGear(type, substats, str(g.customTag) ?? undefined)
       }
-      gear[bk as BoardKey] = m
+      gear[bk] = m
     }
     const presets: Preset[] = (Array.isArray(rp.presets) ? rp.presets : [])
       .filter((x: any) => isObj(x) && typeof x.id === 'string' && typeof x.name === 'string')
-      .map((x: any) => ({ id: x.id, name: x.name, members: isObj(x.members) ? x.members : {} }))
+      .map((x: any): Preset => {
+        const members: Preset['members'] = {}
+        for (const bk of BOARDS) {
+          const arr = isObj(x.members) ? x.members[bk] : null
+          if (Array.isArray(arr)) members[bk] = [...new Set<number>(arr.filter(isSlot))]
+        }
+        return { id: x.id.slice(0, MAX_TEXT), name: x.name.slice(0, MAX_TEXT), members }
+      })
     const active = presets.some((x) => x.id === rp.activePresetId) ? rp.activePresetId : null
-    return { id: rp.id, name: rp.name, gear, presets, activePresetId: active }
+    return { id: rp.id.slice(0, MAX_TEXT), name: rp.name.slice(0, MAX_TEXT), gear, presets, activePresetId: active }
   })
   const activeProfileId = profiles.some((p) => p.id === raw.activeProfileId) ? raw.activeProfileId : profiles[0].id
   return { version: 1, activeProfileId, profiles }
