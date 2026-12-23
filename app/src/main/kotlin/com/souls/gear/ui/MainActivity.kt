@@ -114,6 +114,23 @@ private fun Home() {
         BoardManager(onClearAll = { confirmClear = true })
         GearTagEditor()
 
+        Column(
+            modifier = Modifier.fillMaxWidth()
+                .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(12.dp))
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text("How the grid order works", style = MaterialTheme.typography.titleSmall)
+            Text(
+                "Tags are saved by grid position (filter + Top/Bot page + cell), not by the item itself. " +
+                    "SOULS reorders the gear list when you equip or unequip a piece, enhance its level, " +
+                    "add or change a Refinement, or change the in-game sort/filter. After any of those, " +
+                    "the piece in a cell may no longer be the one you mapped. Scan that cell again: if the app " +
+                    "shows Grid Shifted, tap Update Map to save the new stats for that cell, or remap the whole board with Map.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+
         Text(
             "Made by Lin — an unofficial fan-made tool, not affiliated with SOULS or Habby. " +
                 "Information shown is for reference purposes only; always refer to in-game details for the latest and most accurate information. " +
