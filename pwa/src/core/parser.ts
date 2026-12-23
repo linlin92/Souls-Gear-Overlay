@@ -12,8 +12,15 @@ const ALIASES: Record<StatCode, string[]> = {
   MR: ['mr', 'magic resist', 'magic resistance'],
   DO: ['do', 'dodge', 'dodge rate'],
   ACC: ['acc', 'accuracy'],
-  CC: ['cc', 'crowd control'],
-  CRes: ['cres', 'cc resist', 'cc resistance', 'crowd control resist', 'crowd control resistance'],
+  CC: ['cc', 'cc resist', 'cc resistance', 'crowd control resist', 'crowd control resistance'],
+  CRes: ['cres', 'crit resist', 'crit resistance', 'critical resist', 'critical resistance'],
+}
+
+/** Full stat names for UI labels (matches the Android app). */
+export const STAT_LABELS: Record<StatCode, string> = {
+  ATK: 'Attack', HP: 'HP', DEF: 'Defense', CR: 'Crit Rate', CD: 'Crit DMG', PEN: 'Penetration',
+  PR: 'Phys Resist', MR: 'Magic Resist', DO: 'Dodge', ACC: 'Accuracy',
+  CC: 'CC Resistance', CRes: 'Crit Resistance',
 }
 
 const LOOKUP = new Map<string, StatCode>()

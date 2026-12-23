@@ -7,7 +7,7 @@ import {
   activePreset, describeSlots, exportJson, firstEmptySlot, gearLabel, getGear, importJson, loadData,
   makeGear, matchingSlots, newProfile, saveData, uid,
 } from './core/model'
-import { formatSubstat, parseClass, parseGearType, parseSubstats } from './core/parser'
+import { formatSubstat, parseClass, parseGearType, parseSubstats, STAT_LABELS } from './core/parser'
 import { classIcon, gearIcon } from './theme'
 import { recognize } from './ocr'
 import { drawCard, PipController } from './pip'
@@ -24,6 +24,7 @@ export function App() {
   const [edit, setEdit] = useState<{ cls: ClassId; page: PageId; slot: number } | null>(null)
   const [scan, setScan] = useState(false)
   const [pipMsg, setPipMsg] = useState('')
+  const [pipOn, setPipOn] = useState(false)
   const pip = useRef<PipController | undefined>(undefined)
 
   useEffect(() => saveData(data), [data])
@@ -46,14 +47,17 @@ export function App() {
     })
   }, [profile, preset, cls, page])
 
+  useEffect(() => () => { pip.current?.dispose(); pip.current = undefined }, [])
+
+  const stopPip = () => pip.current?.stop()
   const startPip = async () => {
     setPipMsg('')
     try {
-      pip.current ??= new PipController()
+      pip.current ??= new PipController(setPipOn)
       pip.current.setPainter(() => drawCard(pip.current!.canvas.getContext('2d')!, profile, preset, cls, page))
       await pip.current.start()
     } catch (e) {
-      setPipMsg(`Couldn't open Picture-in-Picture: ${(e as Error).message || 'blocked by this browser'}. Try Safari on iOS 15+ (or iPadOS) and tap the button again.`)
+      setPipMsg(`Couldn't open Picture-in-Picture: ${(e as Error).message || 'blocked by this browser'}`)
     }
   }
 
@@ -64,8 +68,8 @@ export function App() {
         <ProfilePicker data={data} setData={setData} />
       </header>
       {tab === 'Board' && (
-        <BoardTab {...{ profile, preset, cls, page, setCls, setPage, pipMsg }}
-          onSlot={(s) => setEdit({ cls, page, slot: s })} onScan={() => setScan(true)} onPip={startPip} />
+        <BoardTab {...{ profile, preset, cls, page, setCls, setPage, pipMsg, pipOn }}
+          onSlot={(s) => setEdit({ cls, page, slot: s })} onScan={() => setScan(true)} onPip={pipOn ? stopPip : startPip} />
       )}
       {tab === 'Library' && <LibraryTab profile={profile} onEdit={(c, p, s) => setEdit({ cls: c, page: p, slot: s })} />}
       {tab === 'Presets' && <PresetsTab profile={profile} update={update} />}
@@ -124,7 +128,7 @@ function GearTile({ cls, gear, slot, hit, onClick }: { cls: ClassId; gear?: Gear
 
 function BoardTab(p: {
   profile: Profile; preset: ReturnType<typeof activePreset>; cls: ClassId; page: PageId
-  setCls: (c: ClassId) => void; setPage: (c: PageId) => void; pipMsg: string
+  setCls: (c: ClassId) => void; setPage: (c: PageId) => void; pipMsg: string; pipOn: boolean
   onSlot: (s: number) => void; onScan: () => void; onPip: () => void
 }) {
   const board = `${p.cls}-${p.page}` as const
@@ -141,7 +145,7 @@ function BoardTab(p: {
       </div>
       <div className="row">
         <button className="primary grow" onClick={p.onScan}>+ Scan Screenshots (OCR)</button>
-        <button className="grow" onClick={p.onPip}>Float PiP Card</button>
+        <button className={`grow ${p.pipOn ? 'danger' : ''}`} onClick={p.onPip}>{p.pipOn ? 'Stop PiP' : 'Float PiP Card'}</button>
       </div>
       {p.pipMsg && <p className="err">{p.pipMsg}</p>}
       <div className="grid" style={{ marginTop: 12 }}>
@@ -258,7 +262,7 @@ function GearForm({ initial, onSave, onClear, saveLabel = 'Save' }: {
       <h2 style={{ marginTop: 12 }}>Substats</h2>
       {subs.map((s, i) => (
         <div className="sub" key={i}>
-          <select value={s.code} onChange={(e) => set(i, { code: e.target.value as StatCode })}>{STAT_CODES.map((c) => <option key={c}>{c}</option>)}</select>
+          <select value={s.code} onChange={(e) => set(i, { code: e.target.value as StatCode })}>{STAT_CODES.map((c) => <option key={c} value={c}>{c} – {STAT_LABELS[c]}</option>)}</select>
           <input className="num" type="text" inputMode="decimal" value={String(s.value)}
             onChange={(e) => { const v = parseFloat(e.target.value.replace(',', '.')); set(i, { value: Number.isNaN(v) ? 0 : v }) }} />
           <label className="muted"><input type="checkbox" checked={s.percent} onChange={(e) => set(i, { percent: e.target.checked })} />%</label>

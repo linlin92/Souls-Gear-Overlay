@@ -9,16 +9,20 @@ Refinement Options
 ATK 12.5%
 Crit DMG 24%
 CC Resistance 9,4%
-Crowd Control 3%`
+Crit Resistance 3%`
 
 describe('parseSubstats', () => {
   it('ignores Equipment Stat and reads only Refinement Options', () => {
     const s = parseSubstats(popup)
-    expect(s.map((x) => x.code)).toEqual(['ATK', 'CD', 'CRes', 'CC'])
+    expect(s.map((x) => x.code)).toEqual(['ATK', 'CD', 'CC', 'CRes'])
   })
-  it('handles CC Resistance and comma decimals', () => {
-    const s = parseSubstats(popup).find((x) => x.code === 'CRes')!
-    expect(s).toEqual({ code: 'CRes', value: 9.4, percent: true })
+  it('maps CC Resistance to CC (with comma decimals) and Crit Resistance to CRes', () => {
+    const s = parseSubstats(popup)
+    expect(s.find((x) => x.code === 'CC')).toEqual({ code: 'CC', value: 9.4, percent: true })
+    expect(s.find((x) => x.code === 'CRes')).toEqual({ code: 'CRes', value: 3, percent: true })
+  })
+  it('does not recognise SPD', () => {
+    expect(parseSubstats('Refinement Options\nSPD 5')).toEqual([])
   })
   it('joins name/value split across lines', () => {
     expect(parseSubstats('Refinement Options\nCrit DMG\n24%')).toEqual([{ code: 'CD', value: 24, percent: true }])
@@ -42,6 +46,7 @@ describe('autoTag', () => {
   })
   it('works with fewer than two stats', () => {
     expect(autoTag([s('ACC', 3)])).toBe('ACC')
+    expect(autoTag([s('CC', 9), s('CRes', 12), s('ACC', 1)])).toBe('CRes-CC')
     expect(autoTag([])).toBe('')
   })
 })

@@ -48,6 +48,7 @@ export function drawCard(ctx: CanvasRenderingContext2D, profile: Profile, preset
 type PipVideo = HTMLVideoElement & {
   webkitSetPresentationMode?: (m: string) => void
   webkitSupportsPresentationMode?: (m: string) => boolean
+  webkitPresentationMode?: string
 }
 
 /** Owns the offscreen canvas + hidden video that drive the PiP window. */
@@ -56,8 +57,11 @@ export class PipController {
   readonly video = document.createElement('video') as PipVideo
   private timer: number | null = null
   private redraw: (() => void) | null = null
+  private onChange: (active: boolean) => void
+  private disposed = false
 
-  constructor() {
+  constructor(onChange: (active: boolean) => void = () => {}) {
+    this.onChange = onChange
     this.canvas.width = PIP_W
     this.canvas.height = PIP_H
     this.video.muted = true
@@ -65,28 +69,82 @@ export class PipController {
     this.video.setAttribute('playsinline', '')
     this.video.style.cssText = 'position:fixed;width:1px;height:1px;opacity:0;pointer-events:none;bottom:0;left:0'
     document.body.appendChild(this.video)
+    this.video.addEventListener('enterpictureinpicture', this.onEnter)
+    this.video.addEventListener('leavepictureinpicture', this.onLeave)
+    this.video.addEventListener('webkitpresentationmodechanged', this.onWebkitMode)
+  }
+
+  private onEnter = () => this.onChange(true)
+  private onLeave = () => this.stop()
+  private onWebkitMode = () => {
+    if (this.video.webkitPresentationMode === 'picture-in-picture') this.onChange(true)
+    else this.stop()
   }
 
   /** Update the draw callback; also repaints immediately. */
   setPainter(fn: () => void) { this.redraw = fn; fn() }
   repaint() { this.redraw?.() }
 
+  /**
+   * Must be called directly from a tap handler: nothing is awaited before the PiP request,
+   * so Safari still sees the user gesture.
+   */
   async start(): Promise<void> {
     const v = this.video
-    if (!v.srcObject) {
-      if (!this.canvas.captureStream) throw new Error('This browser cannot stream a canvas.')
-      v.srcObject = this.canvas.captureStream(1)
-    }
+    if (this.disposed) throw new Error('Picture-in-Picture controller was closed.')
+    const canStd = !!v.requestPictureInPicture && document.pictureInPictureEnabled !== false
+    const canWebkit = !!v.webkitSupportsPresentationMode?.('picture-in-picture') && !!v.webkitSetPresentationMode
+    if (!this.canvas.captureStream || (!canStd && !canWebkit))
+      throw new Error('This browser does not support canvas Picture-in-Picture.')
+    if (!v.srcObject) v.srcObject = this.canvas.captureStream(1)
     this.repaint()
-    await v.play()
-    // Keepalive: redraw at 1fps so iOS keeps receiving frames.
-    this.timer ??= window.setInterval(() => this.repaint(), 1000)
-    if (v.requestPictureInPicture && document.pictureInPictureEnabled !== false) {
-      await v.requestPictureInPicture()
-    } else if (v.webkitSupportsPresentationMode?.('picture-in-picture') && v.webkitSetPresentationMode) {
-      v.webkitSetPresentationMode('picture-in-picture')
-    } else {
-      throw new Error('Picture-in-Picture is not available in this browser.')
+    const playing = v.play() // intentionally not awaited (keeps the gesture alive)
+    try {
+      if (canStd) {
+        try {
+          await v.requestPictureInPicture()
+        } catch (e) {
+          // Metadata may not be loaded yet on the very first tap: wait for playback, retry once.
+          if ((e as Error).name !== 'InvalidStateError') throw e
+          await playing
+          await v.requestPictureInPicture()
+        }
+      } else {
+        v.webkitSetPresentationMode!('picture-in-picture')
+        await playing
+      }
+    } catch (e) {
+      this.stop()
+      throw e
     }
+    // Keepalive: redraw at 1fps so iOS keeps receiving frames (only while PiP is active).
+    this.timer ??= window.setInterval(() => this.repaint(), 1000)
+    this.onChange(true)
+  }
+
+  /** Leaves PiP and releases the redraw timer + media stream. Safe to call repeatedly. */
+  stop() {
+    const v = this.video
+    if (this.timer !== null) { clearInterval(this.timer); this.timer = null }
+    const stream = v.srcObject as MediaStream | null
+    if (stream) {
+      v.srcObject = null
+      stream.getTracks().forEach((t) => t.stop())
+    }
+    v.pause()
+    try {
+      if (document.pictureInPictureElement === v) void document.exitPictureInPicture().catch(() => {})
+      else if (v.webkitPresentationMode === 'picture-in-picture') v.webkitSetPresentationMode?.('inline')
+    } catch { /* already closed */ }
+    this.onChange(false)
+  }
+
+  dispose() {
+    this.disposed = true
+    this.stop()
+    this.video.removeEventListener('enterpictureinpicture', this.onEnter)
+    this.video.removeEventListener('leavepictureinpicture', this.onLeave)
+    this.video.removeEventListener('webkitpresentationmodechanged', this.onWebkitMode)
+    this.video.remove()
   }
 }
