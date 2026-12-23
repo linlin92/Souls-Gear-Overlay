@@ -35,6 +35,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.souls.gear.core.GridGeometry
@@ -120,10 +121,17 @@ fun MarkerLayer(state: OverlayState, screenW: Int, screenH: Int) {
 }
 
 @Composable
-private fun Chip(text: String, color: Color = Color.White, bg: Color = Color(0x33FFFFFF), onClick: () -> Unit) {
+private fun Chip(
+    text: String,
+    color: Color = Color.White,
+    bg: Color = Color(0x33FFFFFF),
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
     Text(
         text, color = color, fontSize = 12.sp, fontWeight = FontWeight.Medium,
-        modifier = Modifier
+        maxLines = 1, overflow = TextOverflow.Ellipsis,
+        modifier = modifier
             .background(bg, RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 6.dp),
@@ -137,6 +145,7 @@ fun ControlPanel(
     onScan: () -> Unit,
     onConfirmUpdate: (Banner.Shifted) -> Unit,
     onCalibrate: () -> Unit,
+    onStop: () -> Unit,
 ) {
     val gear = Repository.gear
     Column(
@@ -154,12 +163,15 @@ fun ControlPanel(
             if (state.collapsed) {
                 Chip("Show") { state.collapsed = false }
             } else {
-                Chip(PresetMatcher.label(Repository.selectedPreset, gear) + " ▾") { state.presetListOpen = !state.presetListOpen }
-                Chip(if (Repository.allTags) "All Tags ✓" else "All Tags") { Repository.saveAllTags(!Repository.allTags) }
-                Chip(if (state.mapping) "Map ✓" else "Start Mapping", bg = if (state.mapping) Amber else Color(0x33FFFFFF),
+                Chip(PresetMatcher.label(Repository.selectedPreset, gear) + " ▾", modifier = Modifier.weight(1f, fill = false)) {
+                    state.presetListOpen = !state.presetListOpen
+                }
+                Chip(if (Repository.allTags) "Tags ✓" else "Tags") { Repository.saveAllTags(!Repository.allTags) }
+                Chip(if (state.mapping) "Map ✓" else "Map", bg = if (state.mapping) Amber else Color(0x33FFFFFF),
                     color = if (state.mapping) Color.Black else Color.White) { state.mapping = !state.mapping }
                 Chip("⚙") { onCalibrate() }
                 Chip("–") { state.collapsed = true; state.presetListOpen = false }
+                Chip("✕", color = Color(0xFFFF8A80), onClick = onStop)
             }
         }
         if (state.collapsed) return@Column

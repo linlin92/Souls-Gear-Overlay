@@ -2,7 +2,7 @@ package com.souls.gear.core
 
 /** Pure OCR text -> structured substats. */
 object SubstatParser {
-    private val line = Regex("""^\s*([A-Za-z][A-Za-z ._']*?)\s*[:+\-]?\s*\+?\s*(\d+(?:[.,]\d+)?)\s*(%)?\s*$""")
+    private val line = Regex("""^\s*([A-Za-z][A-Za-z ._']*?)\s*[:+\-]?\s*(?:[xX\u00D7]\s*)?\+?\s*(\d+(?:[.,]\d+)?)\s*(%)?\s*$""")
     private val numberOnly = Regex("""^\s*\+?\s*(\d+(?:[.,]\d+)?)\s*(%)?\s*$""")
     private val refine = Regex("""^\s*\+\s*(\d{1,4})\s*$""")
 

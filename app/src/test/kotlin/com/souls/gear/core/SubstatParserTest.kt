@@ -32,6 +32,22 @@ class SubstatParserTest {
         assertEquals(listOf(Substat(StatType.ATK, 10.0, false)), r)
     }
 
+    @Test fun parsesRealSoulsLines() {
+        val cases = listOf(
+            "HP x 3.7%" to Substat(StatType.HP, 3.7, true),
+            "Attack \u00D7 9.2%" to Substat(StatType.ATK, 9.2, true),
+            "Defense x 37.8%" to Substat(StatType.DEF, 37.8, true),
+            "Physical Resistance 8.5%" to Substat(StatType.PR, 8.5, true),
+            "Magic Resistance 25.4%" to Substat(StatType.MR, 25.4, true),
+            "Dodge Rate 5.6%" to Substat(StatType.DODGE, 5.6, true),
+            "Crit Rate 8.1%" to Substat(StatType.CRIT, 8.1, true),
+            "Accuracy 9.4%" to Substat(StatType.ACC, 9.4, true),
+            "Penetration 18.1%" to Substat(StatType.PEN, 18.1, true),
+            "Speed 27" to Substat(StatType.SPD, 27.0, false),
+        )
+        cases.forEach { (line, expected) -> assertEquals(line, listOf(expected), SubstatParser.parse(line)) }
+    }
+
     @Test fun emptyInput() {
         assertEquals(emptyList<Substat>(), SubstatParser.parse(""))
     }

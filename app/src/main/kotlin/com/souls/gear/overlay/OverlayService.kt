@@ -157,6 +157,7 @@ class OverlayService : Service() {
                 onScan = { scan(state.selected) },
                 onConfirmUpdate = ::confirmUpdate,
                 onCalibrate = ::openCalibration,
+                onStop = ::stopSelf,
             )
         }
         // Best effort (unverified on device): outside taps may carry coordinates -> auto-pick the cell, then scan.
@@ -242,12 +243,20 @@ class OverlayService : Service() {
             )
         }
         calibration = v
+        setOverlaysVisible(false)
         wm.addView(v, params(touchable = true, full = true))
     }
 
     private fun closeCalibration() {
         calibration?.let { runCatching { wm.removeView(it) } }
         calibration = null
+        setOverlaysVisible(true)
+    }
+
+    private fun setOverlaysVisible(visible: Boolean) {
+        val vis = if (visible) View.VISIBLE else View.GONE
+        panel?.visibility = vis
+        markers?.visibility = vis
     }
 
     override fun onDestroy() {

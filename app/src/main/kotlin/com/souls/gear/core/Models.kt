@@ -33,8 +33,11 @@ enum class StatType(val tag: String, val aliases: List<String>) {
     CRIT("CRIT", listOf("crit", "crit rate", "critical rate", "crit chance", "critical hit rate")),
     CRIT_DMG("DMG", listOf("crit dmg", "crit damage", "critical dmg", "critical damage")),
     SPD("SPD", listOf("spd", "speed", "attack speed")),
+    PEN("PEN", listOf("pen", "penetration")),
+    PR("PR", listOf("pr", "phys resist", "physical resist", "physical resistance")),
     MR("MR", listOf("mr", "magic resist", "magic resistance")),
-    PR("PR", listOf("pr", "penetration", "pen"));
+    DODGE("DODGE", listOf("dodge", "dodge rate")),
+    ACC("ACC", listOf("acc", "accuracy"));
 
     companion object {
         fun fromName(raw: String): StatType? {
@@ -74,8 +77,8 @@ data class NRect(val left: Float, val top: Float, val right: Float, val bottom: 
 data class Calibration(val grid: NRect, val ocr: NRect) {
     companion object {
         val DEFAULT = Calibration(
-            grid = NRect(0.05f, 0.28f, 0.60f, 0.88f),
-            ocr = NRect(0.62f, 0.30f, 0.95f, 0.65f),
+            grid = NRect(0.04f, 0.20f, 0.96f, 0.77f),
+            ocr = NRect(0.28f, 0.48f, 0.94f, 0.60f),
         )
     }
 }
