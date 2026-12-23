@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -41,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.souls.gear.core.BoardKey
+import com.souls.gear.core.GearLibrary
 import com.souls.gear.core.Preset
 import com.souls.gear.core.Slot
 import com.souls.gear.data.Repository
@@ -104,6 +107,8 @@ private fun Home() {
 
         Text("3. Presets", style = MaterialTheme.typography.titleMedium)
         PresetEditor()
+
+        GearLibraryView()
 
         Text("4. Gear pool: ${Repository.store.totalMapped} mapped", style = MaterialTheme.typography.titleMedium)
         BoardManager(onClearAll = { confirmClear = true })
@@ -308,6 +313,71 @@ private fun PresetEditor() {
             title = { Text("Delete \"${p.name}\"?") },
             confirmButton = { TextButton(onClick = { Repository.deletePreset(p.id); deleting = null }) { Text("Delete") } },
             dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } },
+        )
+    }
+}
+
+@Composable
+private fun GearLibraryView() {
+    var presetId by remember { mutableStateOf<String?>(null) }
+    var filter by remember { mutableStateOf<String?>(null) }
+    var editing by remember { mutableStateOf<Pair<BoardKey, Slot>?>(null) }
+    val account = Repository.activeAccount
+    // Selections can go stale after account switch / deletes.
+    val pid = presetId?.takeIf { id -> account.presets.any { it.id == id } }
+    val flt = filter?.takeIf { it in account.store.filters }
+    val entries = GearLibrary.entries(account, pid, flt)
+
+    Text("Gear Library - ${account.name}", style = MaterialTheme.typography.titleMedium)
+    Text("Preset", style = MaterialTheme.typography.labelLarge)
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        FilterChip(selected = pid == null, onClick = { presetId = null }, label = { Text("All gear") })
+        account.presets.forEach { p -> FilterChip(selected = p.id == pid, onClick = { presetId = p.id }, label = { Text(p.name) }) }
+    }
+    Text("Filter", style = MaterialTheme.typography.labelLarge)
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        FilterChip(selected = flt == null, onClick = { filter = null }, label = { Text("All") })
+        account.store.filters.forEach { f -> FilterChip(selected = f == flt, onClick = { filter = f }, label = { Text(f) }) }
+    }
+    if (entries.isEmpty()) {
+        Text("No gear mapped here yet", style = MaterialTheme.typography.bodySmall)
+    } else {
+        // Bounded height so the list can be lazy inside the scrolling screen.
+        androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
+            entries.groupBy { it.board }.forEach { (board, rows) ->
+                item(key = "h-${board.filter}-${board.page}") {
+                    Text(board.label.replaceFirst(" ", " · "), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 8.dp))
+                }
+                items(rows, key = { "${board.filter}-${board.page}-${it.item.slot.key}" }) { e ->
+                    val g = e.item
+                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("${board.filter} · ${BoardKey.pageLabel(board.page)} · (${g.slot.row + 1},${g.slot.col + 1})", style = MaterialTheme.typography.bodySmall)
+                            Text(
+                                g.label,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = androidx.compose.ui.graphics.Color(0xFFFFD54F),
+                                modifier = Modifier.background(androidx.compose.ui.graphics.Color(0xF20B0E14), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
+                            Text(g.substats.joinToString(" · ") { it.display() }.ifEmpty { "No substats" }, style = MaterialTheme.typography.bodySmall)
+                            if (e.presetNames.isNotEmpty()) Text("Presets: ${e.presetNames.joinToString(", ")}", style = MaterialTheme.typography.bodySmall)
+                        }
+                        TextButton(onClick = { editing = board to g.slot }) { Text("Edit") }
+                    }
+                }
+            }
+        }
+    }
+
+    editing?.let { (board, slot) ->
+        val item = account.store.gearOn(board)[slot] ?: return@let
+        var text by remember(board, slot) { mutableStateOf(item.customTag ?: "") }
+        AlertDialog(
+            onDismissRequest = { editing = null },
+            title = { Text("Label for ${board.label} (${slot.row + 1},${slot.col + 1})") },
+            text = { OutlinedTextField(text, { text = it }, singleLine = true, label = { Text("e.g. ACC, PR, Normal, Blue, Mimic") }, supportingText = { Text("Leave empty to use auto tag ${item.tag}") }) },
+            confirmButton = { TextButton(onClick = { Repository.setCustomTag(board, slot, text); editing = null }) { Text("Save") } },
+            dismissButton = { TextButton(onClick = { editing = null }) { Text("Cancel") } },
         )
     }
 }

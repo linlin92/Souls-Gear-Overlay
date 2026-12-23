@@ -23,22 +23,23 @@ data class Slot(val row: Int, val col: Int) {
 enum class EquipType { WEAPON, HAT, ROBE, BOOTS }
 
 /**
- * Stats the parser understands. [tag] is the short label used in compact micro-tags
- * (e.g. CRIT·DMG). [aliases] are normalized (lowercase letters + single spaces) OCR names.
+ * Stats the parser understands. [code] is the short auto-tag code (e.g. CD), [label] the readable
+ * name. [aliases] are normalized (lowercase letters + single spaces) OCR names, matched exactly.
  */
-enum class StatType(val tag: String, val aliases: List<String>) {
-    ATK("ATK", listOf("atk", "attack")),
-    HP("HP", listOf("hp", "health")),
-    DEF("DEF", listOf("def", "defense", "defence")),
-    CRIT("CRIT", listOf("crit", "crit rate", "critical rate", "crit chance", "critical hit rate")),
-    CRIT_DMG("DMG", listOf("crit dmg", "crit damage", "critical dmg", "critical damage")),
-    SPD("SPD", listOf("spd", "speed", "attack speed")),
-    PEN("PEN", listOf("pen", "penetration")),
-    PR("PR", listOf("pr", "phys resist", "physical resist", "physical resistance")),
-    MR("MR", listOf("mr", "magic resist", "magic resistance")),
-    DODGE("DODGE", listOf("dodge", "dodge rate")),
-    ACC("ACC", listOf("acc", "accuracy")),
-    CCR("CCR", listOf("ccr", "cc resist", "cc resistance", "crowd control resist", "crowd control resistance"));
+enum class StatType(val code: String, val label: String, val aliases: List<String>) {
+    ATK("ATK", "Attack", listOf("atk", "attack")),
+    HP("HP", "HP", listOf("hp", "health")),
+    DEF("DEF", "Defense", listOf("def", "defense", "defence")),
+    CRIT("CR", "Crit Rate", listOf("crit", "crit rate", "critical rate", "crit chance", "critical hit rate")),
+    CRIT_DMG("CD", "Crit Damage", listOf("crit dmg", "crit damage", "critical dmg", "critical damage")),
+    SPD("SPD", "Speed", listOf("spd", "speed", "attack speed")),
+    PEN("PEN", "Penetration", listOf("pen", "penetration")),
+    PR("PR", "Physical Resistance", listOf("pr", "phys resist", "physical resist", "physical resistance")),
+    MR("MR", "Magic Resistance", listOf("mr", "magic resist", "magic resistance")),
+    DODGE("DO", "Dodge Rate", listOf("dodge", "dodge rate")),
+    ACC("ACC", "Accuracy", listOf("acc", "accuracy")),
+    CCR("CC", "CC Resistance", listOf("ccr", "cc resist", "cc resistance", "crowd control resist", "crowd control resistance")),
+    CRES("CRes", "Crit Resistance", listOf("crit resist", "crit resistance", "critical resist", "critical resistance"));
 
     companion object {
         fun fromName(raw: String): StatType? {
@@ -52,10 +53,10 @@ enum class StatType(val tag: String, val aliases: List<String>) {
 }
 
 data class Substat(val type: StatType, val value: Double, val percent: Boolean) {
-    fun display(): String {
-        val v = if (value % 1.0 == 0.0) value.toLong().toString() else value.toString()
-        return "${type.tag} $v${if (percent) "%" else ""}"
-    }
+    private fun num(): String = (if (value % 1.0 == 0.0) value.toLong().toString() else value.toString()) + if (percent) "%" else ""
+
+    /** Readable form for banners/details, e.g. "Crit Damage 8.3%". */
+    fun display(): String = "${type.label} ${num()}"
 }
 
 data class GearItem(

@@ -16,6 +16,7 @@ import com.souls.gear.core.Preset
 import com.souls.gear.core.Slot
 import com.souls.gear.core.StatType
 import com.souls.gear.core.Substat
+import com.souls.gear.core.TagFormatter
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -177,15 +178,17 @@ object Repository {
         }
         val entries = o.optJSONArray("gear").objects().mapNotNull { g ->
             val slot = Slot.fromKey(g.getString("slot")) ?: return@mapNotNull null
+            val substats = g.getJSONArray("substats").objects().mapNotNull { s ->
+                val t = StatType.entries.firstOrNull { it.name == s.getString("t") } ?: return@mapNotNull null
+                Substat(t, s.getDouble("v"), s.getBoolean("p"))
+            }
             val item = GearItem(
                 slot = slot,
                 equipType = g.optString("type", "").let { n -> EquipType.entries.firstOrNull { it.name == n } },
                 refine = if (g.isNull("refine")) null else g.optInt("refine"),
-                substats = g.getJSONArray("substats").objects().mapNotNull { s ->
-                    val t = StatType.entries.firstOrNull { it.name == s.getString("t") } ?: return@mapNotNull null
-                    Substat(t, s.getDouble("v"), s.getBoolean("p"))
-                },
-                tag = g.getString("tag"),
+                substats = substats,
+                // Recompute the auto tag so older mappings pick up the current codes; customTag is untouched.
+                tag = if (substats.isEmpty()) g.getString("tag") else TagFormatter.compactTag(substats),
                 verifiedAt = g.optLong("verifiedAt"),
                 customTag = if (g.isNull("customTag")) null else g.optString("customTag").takeIf { it.isNotEmpty() },
             )

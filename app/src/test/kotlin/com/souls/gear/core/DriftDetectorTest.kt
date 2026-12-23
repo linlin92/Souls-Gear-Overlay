@@ -21,8 +21,8 @@ class DriftDetectorTest {
         val r = DriftDetector.check(expected, seen)
         assertTrue(r is DriftResult.Shifted)
         r as DriftResult.Shifted
-        assertEquals("ATK 12.5%, CRIT 8%, HP 300", r.expected)
-        assertEquals("SPD 5%, PR 3%", r.seen)
+        assertEquals("Attack 12.5%, Crit Rate 8%, HP 300", r.expected)
+        assertEquals("Speed 5%, Physical Resistance 3%", r.seen)
     }
 
     @Test fun differentValueIsShift() {
