@@ -169,9 +169,9 @@ fun ControlPanel(
                 Chip("Show") { state.collapsed = false }
             } else {
                 Chip(PresetMatcher.label(Repository.selectedPreset, board, gear) + " ▾", modifier = Modifier.weight(1f, fill = false)) {
-                    state.presetListOpen = !state.presetListOpen; state.filterListOpen = false
+                    state.presetListOpen = !state.presetListOpen; state.filterListOpen = false; state.accountListOpen = false
                 }
-                Chip("–") { state.collapsed = true; state.presetListOpen = false; state.filterListOpen = false }
+                Chip("–") { state.collapsed = true; state.presetListOpen = false; state.filterListOpen = false; state.accountListOpen = false }
                 Chip("✕", color = Color(0xFFFF8A80), onClick = onStop)
             }
         }
@@ -186,8 +186,20 @@ fun ControlPanel(
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Chip(board.filter + " ▾") { state.filterListOpen = !state.filterListOpen; state.presetListOpen = false }
+            Chip(board.filter + " ▾") { state.filterListOpen = !state.filterListOpen; state.presetListOpen = false; state.accountListOpen = false }
             Chip(BoardKey.pageLabel(board.page)) { Repository.nextPage(); state.banner = null }
+            if (Repository.accounts.size > 1) {
+                Chip(Repository.activeAccount.name + " ▾", modifier = Modifier.weight(1f, fill = false)) {
+                    state.accountListOpen = !state.accountListOpen; state.filterListOpen = false; state.presetListOpen = false
+                }
+            }
+        }
+        if (state.accountListOpen && Repository.accounts.size > 1) {
+            Repository.accounts.forEach { a ->
+                Chip(a.name, color = if (a.id == Repository.activeAccount.id) Emerald else Color.White) {
+                    Repository.selectAccount(a.id); state.accountListOpen = false; state.banner = null
+                }
+            }
         }
         if (state.filterListOpen) {
             Repository.store.filters.forEach { f ->

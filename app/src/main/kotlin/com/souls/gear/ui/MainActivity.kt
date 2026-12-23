@@ -79,6 +79,8 @@ private fun Home() {
         Text("Souls Gear Overlay", style = MaterialTheme.typography.headlineSmall)
         Text("Read-only helper: no network, no taps injected, no accessibility service.", style = MaterialTheme.typography.bodySmall)
 
+        AccountManager()
+
         Text("1. Permissions", style = MaterialTheme.typography.titleMedium)
         OutlinedButton(
             onClick = {
@@ -125,6 +127,50 @@ private fun Home() {
             text = { Text("This removes every recorded piece on every filter/page and empties all presets' assignments.") },
             confirmButton = { TextButton(onClick = { Repository.clearGear(); confirmClear = false }) { Text("Clear") } },
             dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Cancel") } },
+        )
+    }
+}
+
+@Composable
+private fun AccountManager() {
+    var newName by remember { mutableStateOf("") }
+    var renaming by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf(false) }
+    val active = Repository.activeAccount
+
+    Text("Account", style = MaterialTheme.typography.titleMedium)
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Repository.accounts.forEach { a ->
+            FilterChip(selected = a.id == active.id, onClick = { Repository.selectAccount(a.id) }, label = { Text(a.name) })
+        }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        OutlinedTextField(newName, { newName = it }, label = { Text("New account (e.g. Account B)") }, singleLine = true, modifier = Modifier.weight(1f))
+        Button(onClick = { Repository.addAccount(newName); newName = "" }, enabled = newName.isNotBlank()) { Text("Add") }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onClick = { renaming = true }) { Text("Rename") }
+        OutlinedButton(onClick = { deleting = true }, enabled = Repository.accounts.size > 1) { Text("Delete") }
+    }
+    Text("Presets and mapped gear are separate per account; calibration is shared.", style = MaterialTheme.typography.bodySmall)
+
+    if (renaming) {
+        var name by remember(active.id) { mutableStateOf(active.name) }
+        AlertDialog(
+            onDismissRequest = { renaming = false },
+            title = { Text("Rename account") },
+            text = { OutlinedTextField(name, { name = it }, singleLine = true) },
+            confirmButton = { TextButton(onClick = { Repository.renameAccount(active.id, name); renaming = false }) { Text("Save") } },
+            dismissButton = { TextButton(onClick = { renaming = false }) { Text("Cancel") } },
+        )
+    }
+    if (deleting) {
+        AlertDialog(
+            onDismissRequest = { deleting = false },
+            title = { Text("Delete account \"${active.name}\"?") },
+            text = { Text("Removes its presets and all mapped gear. Calibration is kept.") },
+            confirmButton = { TextButton(onClick = { Repository.deleteAccount(active.id); deleting = false }) { Text("Delete") } },
+            dismissButton = { TextButton(onClick = { deleting = false }) { Text("Cancel") } },
         )
     }
 }

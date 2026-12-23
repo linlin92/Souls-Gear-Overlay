@@ -21,6 +21,7 @@ class OverlayState {
     var collapsed by mutableStateOf(false)
     var presetListOpen by mutableStateOf(false)
     var filterListOpen by mutableStateOf(false)
+    var accountListOpen by mutableStateOf(false)
     /** Temporarily false while a scan captures the screen. */
     var markersVisible by mutableStateOf(true)
     /** User Grid toggle. */
