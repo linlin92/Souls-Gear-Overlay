@@ -150,7 +150,7 @@ class OverlayService : Service() {
         it.setViewTreeLifecycleOwner(owner)
         it.setViewTreeViewModelStoreOwner(owner)
         it.setViewTreeSavedStateRegistryOwner(owner)
-        it.setContent(content)
+        it.setContent { com.souls.gear.ui.AppFontScope(content) }
     }
 
     /** Full-screen, touch-through layer with tags / outlines / glow. */

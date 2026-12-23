@@ -40,10 +40,13 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -64,7 +67,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         Repository.init(this)
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme()) {
+            AppTheme {
                 Surface { Home() }
             }
         }
@@ -120,9 +123,7 @@ private fun Home() {
 
         GearLibraryView()
 
-        Text("4. Gear pool: ${Repository.store.totalMapped} mapped", style = MaterialTheme.typography.titleMedium)
-        BoardManager(onClearAll = { confirmClear = true })
-        GearTagEditor()
+        GearPoolCard(onClearAll = { confirmClear = true })
 
         Column(
             modifier = Modifier.fillMaxWidth()
@@ -150,6 +151,11 @@ private fun Home() {
                 .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(12.dp))
                 .padding(12.dp),
         )
+        Text(
+            "Font: Plus Jakarta Sans (SIL Open Font License 1.1)",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 
     if (confirmClear) {
@@ -160,6 +166,42 @@ private fun Home() {
             confirmButton = { TextButton(onClick = { Repository.clearGear(); confirmClear = false }) { Text("Clear") } },
             dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Cancel") } },
         )
+    }
+}
+
+@Composable
+private fun HelperText(text: String) =
+    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+@Composable
+private fun SubHeading(text: String) =
+    Text(text, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
+
+@Composable
+private fun GearPoolCard(onClearAll: () -> Unit) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    Column(
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(12.dp)),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().clickable { expanded = !expanded }.heightIn(min = 48.dp).padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Gear pool", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(
+                " · ${Repository.store.totalMapped} mapped",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            Text(if (expanded) "▾" else "▸", style = MaterialTheme.typography.titleMedium)
+        }
+        if (expanded) {
+            Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                BoardManager(onClearAll)
+                GearTagEditor()
+            }
+        }
     }
 }
 
@@ -215,27 +257,31 @@ private fun BoardManager(onClearAll: () -> Unit) {
     var confirmClearBoard by remember { mutableStateOf(false) }
     var confirmDeleteFilter by remember { mutableStateOf(false) }
 
-    Text("Filter", style = MaterialTheme.typography.labelLarge)
+    SubHeading("Board")
+    HelperText("Filter")
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         store.filters.forEach { f ->
             FilterChip(selected = f == board.filter, onClick = { Repository.select(f, board.page) }, label = { Text(f) })
         }
     }
-    Text("Page", style = MaterialTheme.typography.labelLarge)
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    HelperText("Page")
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         for (p in 0 until store.pageCount) {
             FilterChip(selected = p == board.page, onClick = { Repository.select(board.filter, p) }, label = { Text(BoardKey.pageLabel(p)) })
         }
         OutlinedButton(onClick = { Repository.addPage() }) { Text("+ Page") }
     }
+    SubHeading("Add filter")
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         OutlinedTextField(newFilter, { newFilter = it }, label = { Text("New filter (e.g. DEF)") }, singleLine = true, modifier = Modifier.weight(1f))
         Button(onClick = { Repository.addFilter(newFilter); newFilter = "" }, enabled = newFilter.isNotBlank()) { Text("Add") }
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(onClick = { confirmDeleteFilter = true }, enabled = store.filters.size > 1) { Text("Delete ${board.filter}") }
-        OutlinedButton(onClick = { confirmClearBoard = true }, enabled = Repository.gear.isNotEmpty()) { Text("Clear ${board.label}") }
-        OutlinedButton(onClick = onClearAll, enabled = store.totalMapped > 0) { Text("Clear all") }
+    SubHeading("Manage")
+    val warn = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onClick = { confirmDeleteFilter = true }, enabled = store.filters.size > 1, colors = warn) { Text("Delete ${board.filter}") }
+        OutlinedButton(onClick = { confirmClearBoard = true }, enabled = Repository.gear.isNotEmpty(), colors = warn) { Text("Clear ${board.label}") }
+        OutlinedButton(onClick = onClearAll, enabled = store.totalMapped > 0, colors = warn) { Text("Clear all") }
     }
     if (confirmClearBoard) {
         AlertDialog(
@@ -262,9 +308,10 @@ private fun GearTagEditor() {
     val board = Repository.activeBoard
     var editing by remember { mutableStateOf<Slot?>(null) }
     if (Repository.gear.isEmpty()) return
-    Text("Edit piece labels - ${board.label} (auto tag: Refinement Options only)", style = MaterialTheme.typography.labelLarge)
+    SubHeading("Mapped pieces")
+    HelperText("${board.label.replaceFirst(" ", " · ")} · auto tag from Refinement Options")
     Repository.gear.values.sortedBy { it.slot.row * Slot.COLS + it.slot.col }.forEach { g ->
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
             GearHeader(board, g)
             Text(g.label + if (g.customTag != null) " ✎" else "", Modifier.weight(1f))
             TextButton(onClick = { editing = g.slot }) { Text("Edit") }
