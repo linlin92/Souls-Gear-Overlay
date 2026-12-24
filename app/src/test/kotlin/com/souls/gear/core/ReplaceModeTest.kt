@@ -76,6 +76,38 @@ class ReplaceModeTest {
         assertEquals("Blue Mimic: no matches yet", ReplaceMatcher.summary(preset, ReplaceSession(), store))
     }
 
+    @Test fun perSlotIsolationAndClearOnlyActive() {
+        var s = ReplaceSlots().withSession(ReplaceSession().offer(atkCd))
+        s = s.selectSlot(ReplaceSlot.HELM)
+        assertTrue(s.session.readings.isEmpty()) // no bleed from Wpn
+        s = s.withSession(s.session.select(3).offer(crCd))
+        assertTrue(s.hasReadings(ReplaceSlot.WPN) && s.hasReadings(ReplaceSlot.HELM))
+        s = s.clearActive()
+        assertTrue(!s.hasReadings(ReplaceSlot.HELM))
+        assertEquals(0, s.session.active)
+        assertEquals(atkCd, s.selectSlot(ReplaceSlot.WPN).session.readings[0]) // Wpn untouched
+    }
+
+    @Test fun autoHidesAfterTwoEmptyPollsAndUnhides() {
+        var s = ReplaceSlots().poll(atkCd)
+        s = s.poll(emptyList())
+        assertTrue(!s.tagsHidden)
+        s = s.poll(emptyList())
+        assertTrue(s.tagsHidden)
+        assertEquals(atkCd, s.session.readings[0]) // readings kept
+        assertTrue(!s.poll(crCd).tagsHidden) // valid reading unhides
+        assertTrue(!s.selectSlot(ReplaceSlot.BOOTS).tagsHidden) // tab switch unhides
+        assertTrue(!s.reveal().tagsHidden) // Read / Auto off
+        // A non-empty poll resets the empty streak.
+        assertTrue(!ReplaceSlots().poll(emptyList()).poll(atkCd).poll(emptyList()).tagsHidden)
+    }
+
+    @Test fun noPresetShowsNeutralTags() {
+        val s = ReplaceSession().offer(atkCd)
+        assertNull(ReplaceMatcher.find(atkCd, null, store))
+        assertEquals("No preset selected — showing substat tags", ReplaceMatcher.summary(null, s, store))
+    }
+
     @Test fun heroLabelLifecycle() {
         val p = Preset("p", "A", mapOf(board to setOf(Slot(0, 0))))
         assertEquals("", p.heroLabel(board, Slot(0, 0)))

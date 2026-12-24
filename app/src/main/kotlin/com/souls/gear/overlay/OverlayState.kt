@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import com.souls.gear.core.BoardKey
 import com.souls.gear.core.GearItem
 import com.souls.gear.core.ReplaceSession
+import com.souls.gear.core.ReplaceSlots
 import com.souls.gear.core.Slot
 
 sealed interface Banner {
@@ -33,7 +34,12 @@ class OverlayState {
     /** Replace mode: live OCR sweep of the candidate piece. */
     var auto by mutableStateOf(true)
     /** Replace mode: temporary labels on the 5x2 picker (never saved). */
-    var replace by mutableStateOf(ReplaceSession())
+    var replaceSlots by mutableStateOf(ReplaceSlots())
+    /** Session of the active gear-type tab. */
+    var replace: ReplaceSession
+        get() = replaceSlots.session
+        set(v) { replaceSlots = replaceSlots.withSession(v) }
+    val replaceTagsHidden: Boolean get() = replaceSlots.tagsHidden
     /** True while the calibration screen is open (pauses the sweep). */
     var calibrating by mutableStateOf(false)
     var busy by mutableStateOf(false)
@@ -48,7 +54,7 @@ class OverlayState {
         mode = m
         banner = null
         presetListOpen = false; filterListOpen = false; accountListOpen = false
-        if (m == PanelMode.REPLACE) { auto = true; replace = ReplaceSession() }
+        if (m == PanelMode.REPLACE) { auto = true; replaceSlots = ReplaceSlots() }
     }
 
     fun onBoardSwitched() { selected = Slot(0, 0); banner = null }

@@ -55,3 +55,39 @@ data class ReplaceSession(
     fun step(by: Int) = select(active + by)
     fun cleared() = ReplaceSession()
 }
+
+enum class ReplaceSlot(val label: String) { WPN("Wpn"), HELM("Helm"), ARMOR("Armor"), BOOTS("Boots") }
+
+/**
+ * One independent [ReplaceSession] per gear type, plus the auto-hide state. Hiding never drops readings.
+ */
+data class ReplaceSlots(
+    val activeSlot: ReplaceSlot = ReplaceSlot.WPN,
+    val sessions: Map<ReplaceSlot, ReplaceSession> = emptyMap(),
+    val emptyPolls: Int = 0,
+    val tagsHidden: Boolean = false,
+) {
+    val session: ReplaceSession get() = sessions[activeSlot] ?: ReplaceSession()
+
+    fun hasReadings(slot: ReplaceSlot) = sessions[slot]?.readings?.isNotEmpty() == true
+
+    fun withSession(s: ReplaceSession) = copy(sessions = sessions + (activeSlot to s))
+
+    /** Switching tabs shows that gear type's own readings and unhides. */
+    fun selectSlot(slot: ReplaceSlot) = copy(activeSlot = slot, emptyPolls = 0, tagsHidden = false)
+
+    /** Clears only the active gear type (cell back to #1). */
+    fun clearActive() = withSession(ReplaceSession())
+
+    /** Unhide (manual Read, Auto turned off). */
+    fun reveal() = copy(emptyPolls = 0, tagsHidden = false)
+
+    /** Feeds one OCR poll: a valid reading stamps + unhides; [HIDE_AFTER] empty polls in a row hide the tags. */
+    fun poll(reading: List<Substat>): ReplaceSlots =
+        if (reading.isEmpty()) {
+            val n = emptyPolls + 1
+            copy(emptyPolls = n, tagsHidden = tagsHidden || n >= HIDE_AFTER)
+        } else withSession(session.offer(reading)).reveal()
+
+    companion object { const val HIDE_AFTER = 2 }
+}

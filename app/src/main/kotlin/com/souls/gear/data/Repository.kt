@@ -191,7 +191,7 @@ object Repository {
             activePage = o.optInt("activePage", 0),
             pageCount = o.optInt("pageCount", BoardStore.MIN_PAGES),
         )
-        val sel = o.optString("selectedPresetId", "").ifEmpty { null }
+        val sel = if (o.isNull("selectedPresetId")) null else o.optString("selectedPresetId", "").ifEmpty { null }
         return AccountProfile(id, name, presets, store, sel).normalized()
     }
 

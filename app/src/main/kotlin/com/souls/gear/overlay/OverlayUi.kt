@@ -45,6 +45,7 @@ import com.souls.gear.core.GridGeometry
 import com.souls.gear.core.NRect
 import com.souls.gear.core.PresetMatcher
 import com.souls.gear.core.ReplaceMatcher
+import com.souls.gear.core.ReplaceSlot
 import com.souls.gear.core.TagFormatter
 import com.souls.gear.core.Slot
 import com.souls.gear.data.Repository
@@ -144,6 +145,7 @@ private fun ReplaceLayer(state: OverlayState, screenW: Int, screenH: Int) {
     val store = Repository.store
     val session = state.replace
     val g = calib.replaceGrid
+    if (state.replaceTagsHidden) return
     Box(Modifier.fillMaxSize()) {
         // Summary banner, bottom-aligned just above the grid.
         Box(
@@ -264,12 +266,29 @@ fun ControlPanel(
             Chip("Replace", bg = if (replace) Amber else Color(0x33FFFFFF), color = if (replace) Color.Black else Color.White) { state.switchMode(PanelMode.REPLACE) }
         }
 
+        if (replace) {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                ReplaceSlot.values().forEach { s ->
+                    val on = s == state.replaceSlots.activeSlot
+                    val has = state.replaceSlots.hasReadings(s)
+                    Chip(
+                        s.label + if (has && !on) " •" else "",
+                        bg = if (on) Amber else Color(0x33FFFFFF),
+                        color = if (on) Color.Black else if (has) Emerald else Color.White,
+                    ) { state.replaceSlots = state.replaceSlots.selectSlot(s) }
+                }
+            }
+        }
+
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Chip(if (state.gridOn) "Grid ✓" else "Grid") { state.gridOn = !state.gridOn }
             if (replace) {
                 Chip(if (state.auto) "Auto ✓" else "Auto", bg = if (state.auto) Emerald else Color(0x33FFFFFF),
-                    color = if (state.auto) Color.Black else Color.White) { state.auto = !state.auto }
-                Chip("Clear") { state.replace = state.replace.cleared() }
+                    color = if (state.auto) Color.Black else Color.White) {
+                    state.auto = !state.auto
+                    if (!state.auto) state.replaceSlots = state.replaceSlots.reveal()
+                }
+                Chip("Clear") { state.replaceSlots = state.replaceSlots.clearActive() }
             } else {
                 Chip(if (Repository.allTags) "Tags ✓" else "Tags") { Repository.saveAllTags(!Repository.allTags) }
                 Chip(if (state.mapping) "Map ✓" else "Map", bg = if (state.mapping) Amber else Color(0x33FFFFFF),
@@ -307,6 +326,9 @@ fun ControlPanel(
         if (state.presetListOpen) {
             if (Repository.presets.isEmpty()) {
                 Text("No presets yet - create one in the app", color = Color.LightGray, fontSize = 12.sp)
+            }
+            Chip("No preset", color = if (Repository.selectedPresetId == null) Emerald else Color.White) {
+                Repository.selectPreset(null); state.presetListOpen = false
             }
             Repository.presets.forEach { p ->
                 Chip(p.name, color = if (p.id == Repository.selectedPresetId) Emerald else Color.White) {

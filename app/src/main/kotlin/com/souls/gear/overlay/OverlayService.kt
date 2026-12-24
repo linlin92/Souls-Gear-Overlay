@@ -119,7 +119,7 @@ class OverlayService : Service() {
         val frame = withContext(Dispatchers.Default) { capturer?.grab() } ?: return
         try {
             val text = ocr!!.read(frame, Repository.calibration.replaceOcr)
-            state.replace = state.replace.offer(SubstatParser.parse(text))
+            state.replaceSlots = state.replaceSlots.poll(SubstatParser.parse(text))
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -131,6 +131,7 @@ class OverlayService : Service() {
 
     private fun readOnce() {
         if (state.captureStopped) { state.banner = Banner.Error(CAPTURE_STOPPED_MSG); return }
+        state.replaceSlots = state.replaceSlots.reveal()
         scope.launch { watchOnce() }
     }
 
