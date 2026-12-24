@@ -301,7 +301,7 @@ function SlotSheet({ cls, page, slot, profile, update, onClose }: {
   )
 }
 
-interface QItem { id: string; name: string; status: 'ocr' | 'done' | 'error'; gear?: Gear; slot: number | null; cls: ClassId | null; edit: boolean; saved: boolean }
+interface QItem { id: string; name: string; status: 'ocr' | 'done' | 'error'; reason?: string; gear?: Gear; slot: number | null; cls: ClassId | null; edit: boolean; saved: boolean }
 
 function ScanSheet({ profile, update, cls, page, onClose }: {
   profile: Profile; update: (fn: (p: Profile) => void) => void; cls: ClassId; page: PageId; onClose: () => void
@@ -311,8 +311,8 @@ function ScanSheet({ profile, update, cls, page, onClose }: {
   const b = `${cls}-${page}` as const
   const taken = useMemo(() => new Set(items.filter((i) => i.saved).map((i) => i.slot)), [items])
 
-  const onFiles = async (files: FileList | null) => {
-    if (!files?.length) return
+  const onFiles = async (files: File[]) => {
+    if (!files.length) return
     setBusy(true)
     const fresh: QItem[] = [...files].map((f) => ({ id: uid(), name: f.name, status: 'ocr', slot: null, cls: null, edit: false, saved: false }))
     setItems((x) => [...x, ...fresh])
@@ -322,8 +322,9 @@ function ScanSheet({ profile, update, cls, page, onClose }: {
         const text = await recognize(files[i])
         const gear = makeGear(parseGearType(text), parseSubstats(text))
         setItems((x) => x.map((it) => (it.id === id ? { ...it, status: 'done', gear, cls: parseClass(text) } : it)))
-      } catch {
-        setItems((x) => x.map((it) => (it.id === id ? { ...it, status: 'error' } : it)))
+      } catch (e) {
+        const reason = (e instanceof Error ? e.message : String(e)).slice(0, 120)
+        setItems((x) => x.map((it) => (it.id === id ? { ...it, status: 'error', reason } : it)))
       }
     }
     setBusy(false)
@@ -346,12 +347,12 @@ function ScanSheet({ profile, update, cls, page, onClose }: {
   return (
     <Sheet title={`Scan → ${cls} ${page}`} onClose={onClose}>
       <p className="muted">Pick one or more gear-popup screenshots. Text recognition runs on this device; nothing is uploaded.</p>
-      <input type="file" accept="image/*" multiple disabled={busy} onChange={(e) => { onFiles(e.target.files); e.target.value = '' }} />
+      <input type="file" accept="image/*" multiple disabled={busy} onChange={(e) => { const picked = Array.from(e.target.files ?? []); e.target.value = ''; onFiles(picked) }} />
       {items.map((it) => (
         <div className="card" key={it.id}>
           <div className="muted">{it.name}</div>
           {it.status === 'ocr' && <div>Reading… (first run loads the OCR engine)</div>}
-          {it.status === 'error' && <div className="err">Couldn't read this image.</div>}
+          {it.status === 'error' && <div className="err">Couldn't read this image{it.reason ? ` (${it.reason})` : ''}.</div>}
           {it.status === 'done' && it.gear && (
             <>
               <div><b>{it.gear.type ?? 'Unknown type'}</b>{it.cls && <span className="muted"> · {it.cls}{it.cls !== cls ? ' (differs from current board)' : ''}</span>} → <b>{gearLabel(it.gear) || '—'}</b></div>

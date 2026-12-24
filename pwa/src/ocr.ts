@@ -10,6 +10,9 @@ function getWorker() {
     corePath: abs('ocr/'),
     langPath: abs('ocr/'),
     gzip: true,
+  }).catch((e) => {
+    worker = null // don't cache a failed init; let the next scan retry
+    throw e
   })
   return worker
 }
