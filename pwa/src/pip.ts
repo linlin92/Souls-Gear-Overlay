@@ -59,6 +59,7 @@ export class PipController {
   private redraw: (() => void) | null = null
   private onChange: (active: boolean) => void
   private disposed = false
+  private active = false
 
   constructor(onChange: (active: boolean) => void = () => {}) {
     this.onChange = onChange
@@ -74,6 +75,7 @@ export class PipController {
     this.video.addEventListener('enterpictureinpicture', this.onEnter)
     this.video.addEventListener('leavepictureinpicture', this.onLeave)
     this.video.addEventListener('webkitpresentationmodechanged', this.onWebkitMode)
+    document.addEventListener('visibilitychange', this.onVisibility)
     // Pre-warm so readyState >= HAVE_METADATA before the user taps (PiP must be requested synchronously).
     this.warm()
     // Autoplay may be deferred until a gesture: retry on first interaction.
@@ -89,10 +91,16 @@ export class PipController {
     if (v.srcObject && v.paused) v.play().catch(() => {})
   }
 
-  private onEnter = () => this.onChange(true)
+  /** Pause the idle decoder while backgrounded (srcObject stays attached); resume when visible. */
+  private onVisibility = () => {
+    if (document.hidden) { if (!this.active) this.video.pause() }
+    else this.warm()
+  }
+
+  private onEnter = () => { this.active = true; this.onChange(true) }
   private onLeave = () => this.stop()
   private onWebkitMode = () => {
-    if (this.video.webkitPresentationMode === 'picture-in-picture') this.onChange(true)
+    if (this.video.webkitPresentationMode === 'picture-in-picture') { this.active = true; this.onChange(true) }
     else this.stop()
   }
 
@@ -107,6 +115,9 @@ export class PipController {
   async start(): Promise<void> {
     const v = this.video
     if (this.disposed) throw new Error('Picture-in-Picture controller was closed.')
+    const standalone = (navigator as Navigator & { standalone?: boolean }).standalone === true ||
+      (!!window.matchMedia?.('(display-mode: standalone)').matches && v.webkitSupportsPresentationMode?.('picture-in-picture') === false)
+    if (standalone) throw new Error('Open this page in Safari to use Picture-in-Picture — iOS blocks PiP in Home Screen standalone apps.')
     const canStd = !!v.requestPictureInPicture && document.pictureInPictureEnabled !== false
     const canWebkit = !!v.webkitSupportsPresentationMode?.('picture-in-picture') && !!v.webkitSetPresentationMode
     if (!this.canvas.captureStream || (!canStd && !canWebkit))
@@ -122,25 +133,29 @@ export class PipController {
       if ((e as Error).name === 'InvalidStateError') throw warming
       throw e
     }
-    // Keepalive: redraw at 1fps so iOS keeps receiving frames (only while PiP is active).
-    this.timer ??= window.setInterval(() => this.repaint(), 1000)
+    // Low-frequency keepalive (state changes repaint via setPainter) while PiP is active.
+    this.active = true
+    this.timer ??= window.setInterval(() => this.repaint(), 10000)
     this.onChange(true)
   }
 
   /** Leaves PiP and stops the keepalive timer; the stream stays attached so re-opening is instant. */
   stop() {
     const v = this.video
+    this.active = false
     if (this.timer !== null) { clearInterval(this.timer); this.timer = null }
     try {
       if (document.pictureInPictureElement === v) void document.exitPictureInPicture().catch(() => {})
       else if (v.webkitPresentationMode === 'picture-in-picture') v.webkitSetPresentationMode?.('inline')
     } catch { /* already closed */ }
+    v.pause() // keep srcObject so readyState stays >= 1; start() replays synchronously
     this.onChange(false)
   }
 
   dispose() {
     this.disposed = true
     this.stop()
+    document.removeEventListener('visibilitychange', this.onVisibility)
     document.removeEventListener('pointerdown', this.warm, { capture: true })
     document.removeEventListener('touchstart', this.warm, { capture: true })
     const stream = this.video.srcObject as MediaStream | null
