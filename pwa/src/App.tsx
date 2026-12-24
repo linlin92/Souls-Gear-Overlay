@@ -39,23 +39,23 @@ export function App() {
     })
   const preset = activePreset(profile)
 
-  // Keep the PiP card in sync with preset / class / page / gear changes.
+  // Create + warm the controller on mount so the video is ready before the first tap.
   useEffect(() => {
-    pip.current?.setPainter(() => {
-      const ctx = pip.current!.canvas.getContext('2d')!
-      drawCard(ctx, profile, preset, cls, page)
-    })
-  }, [profile, preset, cls, page])
+    pip.current = new PipController(setPipOn)
+    return () => { pip.current?.dispose(); pip.current = undefined }
+  }, [])
 
-  useEffect(() => () => { pip.current?.dispose(); pip.current = undefined }, [])
+  // Keep the PiP card (and the warmed canvas frame) in sync with preset / class / page / gear changes.
+  useEffect(() => {
+    const c = pip.current
+    c?.setPainter(() => drawCard(c.canvas.getContext('2d')!, profile, preset, cls, page))
+  }, [profile, preset, cls, page])
 
   const stopPip = () => pip.current?.stop()
   const startPip = async () => {
     setPipMsg('')
     try {
-      pip.current ??= new PipController(setPipOn)
-      pip.current.setPainter(() => drawCard(pip.current!.canvas.getContext('2d')!, profile, preset, cls, page))
-      await pip.current.start()
+      await pip.current!.start()
     } catch (e) {
       setPipMsg(`Couldn't open Picture-in-Picture: ${(e as Error).message || 'blocked by this browser'}`)
     }
