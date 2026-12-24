@@ -64,14 +64,29 @@ export class PipController {
     this.onChange = onChange
     this.canvas.width = PIP_W
     this.canvas.height = PIP_H
+    this.video.autoplay = true
     this.video.muted = true
     this.video.playsInline = true
     this.video.setAttribute('playsinline', '')
+    this.video.setAttribute('webkit-playsinline', '')
     this.video.style.cssText = 'position:fixed;width:1px;height:1px;opacity:0;pointer-events:none;bottom:0;left:0'
     document.body.appendChild(this.video)
     this.video.addEventListener('enterpictureinpicture', this.onEnter)
     this.video.addEventListener('leavepictureinpicture', this.onLeave)
     this.video.addEventListener('webkitpresentationmodechanged', this.onWebkitMode)
+    // Pre-warm so readyState >= HAVE_METADATA before the user taps (PiP must be requested synchronously).
+    this.warm()
+    // Autoplay may be deferred until a gesture: retry on first interaction.
+    document.addEventListener('pointerdown', this.warm, { once: true, capture: true })
+    document.addEventListener('touchstart', this.warm, { once: true, capture: true })
+  }
+
+  /** Attach the canvas stream and start playback (idempotent, never awaited). */
+  private warm = () => {
+    const v = this.video
+    if (this.disposed) return
+    if (!v.srcObject && this.canvas.captureStream) v.srcObject = this.canvas.captureStream(1)
+    if (v.srcObject && v.paused) v.play().catch(() => {})
   }
 
   private onEnter = () => this.onChange(true)
@@ -82,12 +97,12 @@ export class PipController {
   }
 
   /** Update the draw callback; also repaints immediately. */
-  setPainter(fn: () => void) { this.redraw = fn; fn() }
+  setPainter(fn: () => void) { this.redraw = fn; fn(); this.warm() }
   repaint() { this.redraw?.() }
 
   /**
    * Must be called directly from a tap handler: nothing is awaited before the PiP request,
-   * so Safari still sees the user gesture.
+   * so Safari still sees the user gesture. Never retries after an await (activation would be lost).
    */
   async start(): Promise<void> {
     const v = this.video
@@ -96,25 +111,15 @@ export class PipController {
     const canWebkit = !!v.webkitSupportsPresentationMode?.('picture-in-picture') && !!v.webkitSetPresentationMode
     if (!this.canvas.captureStream || (!canStd && !canWebkit))
       throw new Error('This browser does not support canvas Picture-in-Picture.')
-    if (!v.srcObject) v.srcObject = this.canvas.captureStream(1)
     this.repaint()
-    const playing = v.play() // intentionally not awaited (keeps the gesture alive)
+    this.warm()
+    const warming = new Error('Warming up video — tap Float PiP Card once more.')
+    if (v.readyState < 1) throw warming // keep srcObject so the next tap is synchronous
     try {
-      if (canStd) {
-        try {
-          await v.requestPictureInPicture()
-        } catch (e) {
-          // Metadata may not be loaded yet on the very first tap: wait for playback, retry once.
-          if ((e as Error).name !== 'InvalidStateError') throw e
-          await playing
-          await v.requestPictureInPicture()
-        }
-      } else {
-        v.webkitSetPresentationMode!('picture-in-picture')
-        await playing
-      }
+      if (canWebkit) v.webkitSetPresentationMode!('picture-in-picture')
+      else await v.requestPictureInPicture()
     } catch (e) {
-      this.stop()
+      if ((e as Error).name === 'InvalidStateError') throw warming
       throw e
     }
     // Keepalive: redraw at 1fps so iOS keeps receiving frames (only while PiP is active).
@@ -122,16 +127,10 @@ export class PipController {
     this.onChange(true)
   }
 
-  /** Leaves PiP and releases the redraw timer + media stream. Safe to call repeatedly. */
+  /** Leaves PiP and stops the keepalive timer; the stream stays attached so re-opening is instant. */
   stop() {
     const v = this.video
     if (this.timer !== null) { clearInterval(this.timer); this.timer = null }
-    const stream = v.srcObject as MediaStream | null
-    if (stream) {
-      v.srcObject = null
-      stream.getTracks().forEach((t) => t.stop())
-    }
-    v.pause()
     try {
       if (document.pictureInPictureElement === v) void document.exitPictureInPicture().catch(() => {})
       else if (v.webkitPresentationMode === 'picture-in-picture') v.webkitSetPresentationMode?.('inline')
@@ -142,6 +141,12 @@ export class PipController {
   dispose() {
     this.disposed = true
     this.stop()
+    document.removeEventListener('pointerdown', this.warm, { capture: true })
+    document.removeEventListener('touchstart', this.warm, { capture: true })
+    const stream = this.video.srcObject as MediaStream | null
+    this.video.srcObject = null
+    stream?.getTracks().forEach((t) => t.stop())
+    this.video.pause()
     this.video.removeEventListener('enterpictureinpicture', this.onEnter)
     this.video.removeEventListener('leavepictureinpicture', this.onLeave)
     this.video.removeEventListener('webkitpresentationmodechanged', this.onWebkitMode)
