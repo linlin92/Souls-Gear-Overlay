@@ -311,8 +311,8 @@ function ScanSheet({ profile, update, cls, page, onClose }: {
   const b = `${cls}-${page}` as const
   const taken = useMemo(() => new Set(items.filter((i) => i.saved).map((i) => i.slot)), [items])
 
-  const onFiles = async (files: FileList | null) => {
-    if (!files?.length) return
+  const onFiles = async (files: File[]) => {
+    if (!files.length) return
     setBusy(true)
     const fresh: QItem[] = [...files].map((f) => ({ id: uid(), name: f.name, status: 'ocr', slot: null, cls: null, edit: false, saved: false }))
     setItems((x) => [...x, ...fresh])
@@ -347,7 +347,7 @@ function ScanSheet({ profile, update, cls, page, onClose }: {
   return (
     <Sheet title={`Scan → ${cls} ${page}`} onClose={onClose}>
       <p className="muted">Pick one or more gear-popup screenshots. Text recognition runs on this device; nothing is uploaded.</p>
-      <input type="file" accept="image/*" multiple disabled={busy} onChange={(e) => { onFiles(e.target.files); e.target.value = '' }} />
+      <input type="file" accept="image/*" multiple disabled={busy} onChange={(e) => { const picked = Array.from(e.target.files ?? []); e.target.value = ''; onFiles(picked) }} />
       {items.map((it) => (
         <div className="card" key={it.id}>
           <div className="muted">{it.name}</div>
