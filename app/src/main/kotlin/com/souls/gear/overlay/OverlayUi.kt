@@ -158,24 +158,31 @@ private fun ReplaceLayer(state: OverlayState, screenW: Int, screenH: Int) {
             contentAlignment = Alignment.BottomStart,
         ) {
             Text(
-                ReplaceMatcher.summary(preset, session, store),
+                ReplaceMatcher.summary(preset, session, store, state.replaceSlots.page * ReplaceMatcher.CELLS),
                 color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.background(PillBg, RoundedCornerShape(8.dp)).padding(horizontal = 6.dp, vertical = 3.dp),
             )
         }
         // Tag of the piece currently equipped (top-left card), read automatically on open.
         state.replaceSlots.equipped?.let { eq ->
-            val box = ReplaceMatcher.equippedRect(calib.replaceOcr)
+            val icon = ReplaceMatcher.EQUIPPED_ICON
             val hit = ReplaceMatcher.find(eq, preset, store) != null
-            Text(
-                TagFormatter.compactTag(eq),
-                color = if (hit) Color.White else Color(0xFFB0B7C3),
-                fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
-                modifier = Modifier
-                    .offset { IntOffset((box.left * screenW).roundToInt(), (box.top * screenH).roundToInt() - 28.dp.roundToPx()) }
-                    .background(if (hit) MatchPill else Color(0xCC3A4150), RoundedCornerShape(6.dp))
-                    .padding(horizontal = 4.dp, vertical = 1.dp),
-            )
+            // Top-centre just inside the equipped icon, like the bottom-grid pills.
+            Box(
+                Modifier
+                    .offset { IntOffset((icon.left * screenW).roundToInt(), (icon.top * screenH).roundToInt()) }
+                    .size(with(d) { (icon.width * screenW).toDp() }, with(d) { (icon.height * screenH).toDp() }),
+            ) {
+                Text(
+                    TagFormatter.compactTag(eq),
+                    color = if (hit) Color.White else Color(0xFFB0B7C3),
+                    fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter).padding(top = 2.dp)
+                        .background(if (hit) MatchPill else Color(0xCC3A4150), RoundedCornerShape(6.dp))
+                        .padding(horizontal = 4.dp, vertical = 1.dp),
+                )
+            }
         }
         for (i in 0 until ReplaceMatcher.CELLS) {
             val r = GridGeometry.cellRect(g, ReplaceMatcher.slotOf(i), rows = 2)
@@ -239,6 +246,16 @@ private fun Chip(
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 6.dp),
     )
+}
+
+/** Compact `‹ P1 ›` page stepper shared by Inv and Replace. */
+@Composable
+private fun Pager(page: Int, onPrev: () -> Unit, onNext: () -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Chip("‹", onClick = onPrev)
+        Text(BoardKey.pageLabel(page), color = Color.White, fontSize = 12.sp, maxLines = 1, softWrap = false)
+        Chip("›", onClick = onNext)
+    }
 }
 
 @Composable
@@ -324,7 +341,7 @@ fun ControlPanel(
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             if (!replace) {
                 Chip(board.filter + " ▾") { state.filterListOpen = !state.filterListOpen; state.presetListOpen = false; state.accountListOpen = false }
-                Chip(BoardKey.pageLabel(board.page)) { Repository.nextPage(); state.onBoardSwitched() }
+                Pager(board.page, { Repository.stepPage(-1); state.onBoardSwitched() }) { Repository.stepPage(1); state.onBoardSwitched() }
             }
             if (Repository.accounts.size > 1) {
                 Chip(Repository.activeAccount.name + " ▾", modifier = Modifier.weight(1f, fill = false)) {
@@ -363,9 +380,10 @@ fun ControlPanel(
 
         if (replace) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Slot #${state.replace.active + 1}", color = Color.White, fontSize = 12.sp)
+                Text(state.replaceSlots.stepLabel, color = Color.White, fontSize = 12.sp)
                 Chip("◄") { state.replace = state.replace.step(-1) }
                 Chip("►") { state.replace = state.replace.step(1) }
+                Pager(state.replaceSlots.page, { state.replaceSlots = state.replaceSlots.stepPage(-1) }) { state.replaceSlots = state.replaceSlots.stepPage(1) }
                 if (!state.auto) Chip("Read", bg = Emerald, color = Color.Black) { onReadOnce() }
             }
         } else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {

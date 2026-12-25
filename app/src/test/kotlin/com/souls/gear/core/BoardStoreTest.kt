@@ -46,7 +46,7 @@ class BoardStoreTest {
         assertEquals(0, s.nextPage().activePage) // cycles back with 2 pages
         s = s.addPage()
         assertEquals(2, s.activePage)
-        assertEquals("Pg 3", BoardKey.pageLabel(2))
+        assertEquals("Page 3", BoardKey.pageLabel(2))
         assertEquals(0, s.nextPage().activePage)
         s = s.select("AGI", 0)
         assertTrue(s.activeGear.isEmpty())

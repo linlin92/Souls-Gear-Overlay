@@ -71,7 +71,7 @@ class ReplaceModeTest {
 
     @Test fun summaryBanner() {
         val s = ReplaceSession().offer(atkCd).select(4).offer(crCd)
-        assertEquals("No preset selected — showing substat tags", ReplaceMatcher.summary(null, s, store))
+        assertEquals("No preset selected, showing substat tags", ReplaceMatcher.summary(null, s, store))
         assertEquals("Blue Mimic Matches: #1 (ATK-CD)", ReplaceMatcher.summary(preset, s, store))
         assertEquals("Blue Mimic: no matches yet", ReplaceMatcher.summary(preset, ReplaceSession(), store))
     }
@@ -84,12 +84,12 @@ class ReplaceModeTest {
         assertTrue(s.hasReadings(ReplaceSlot.WPN) && s.hasReadings(ReplaceSlot.HELM))
         s = s.clearActive()
         assertTrue(!s.hasReadings(ReplaceSlot.HELM))
-        assertEquals(0, s.session.active)
+        assertEquals(ReplaceSession.EQUIPPED, s.session.active) // no equipped read yet: Equipped step
         assertEquals(atkCd, s.selectSlot(ReplaceSlot.WPN).session.readings[0]) // Wpn untouched
     }
 
     @Test fun autoHidesAfterTwoEmptyPollsAndUnhides() {
-        var s = ReplaceSlots().poll(atkCd)
+        var s = ReplaceSlots(equipped = crCd).poll(atkCd)
         s = s.poll(emptyList())
         assertTrue(!s.tagsHidden)
         s = s.poll(emptyList())
@@ -105,7 +105,7 @@ class ReplaceModeTest {
     @Test fun noPresetShowsNeutralTags() {
         val s = ReplaceSession().offer(atkCd)
         assertNull(ReplaceMatcher.find(atkCd, null, store))
-        assertEquals("No preset selected — showing substat tags", ReplaceMatcher.summary(null, s, store))
+        assertEquals("No preset selected, showing substat tags", ReplaceMatcher.summary(null, s, store))
     }
 
     @Test fun heroLabelLifecycle() {

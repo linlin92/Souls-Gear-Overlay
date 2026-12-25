@@ -71,6 +71,7 @@ object Repository {
     fun select(filter: String, page: Int) = editStore { it.select(filter, page) }
     fun nextPage() = editStore { it.nextPage() }
     fun addPage() = editStore { it.addPage() }
+    fun stepPage(by: Int) = editStore { it.stepPage(by) }
     fun addFilter(name: String) = editStore { it.addFilter(name) }
     fun deleteFilter(name: String) = edit { a ->
         a.copy(store = a.store.deleteFilter(name), presets = a.presets.map { p -> p.cleared { it.filter != name } })

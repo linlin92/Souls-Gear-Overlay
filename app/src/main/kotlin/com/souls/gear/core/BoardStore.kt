@@ -1,12 +1,12 @@
 package com.souls.gear.core
 
-/** One mapped screen of gear: a class filter (INT/AGI/...) and a scroll page (0 = Top, 1 = Bot, ...). */
+/** One mapped screen of gear: a class filter (INT/AGI/...) and a scroll page (0 = Page 1, 1 = Page 2, ...). */
 data class BoardKey(val filter: String, val page: Int) {
     val label: String get() = "$filter ${pageLabel(page)}"
 
     companion object {
         val LEGACY = BoardKey("INT", 0)
-        fun pageLabel(page: Int): String = when (page) { 0 -> "Top"; 1 -> "Bot"; else -> "Pg ${page + 1}" }
+        fun pageLabel(page: Int): String = "Page ${page + 1}"
     }
 }
 
@@ -37,10 +37,19 @@ data class BoardStore(
     fun select(filter: String, page: Int): BoardStore =
         if (filter in filters) copy(activeFilter = filter, activePage = page.coerceIn(0, pageCount - 1)) else this
 
-    /** Top <-> Bot, cycling through extra pages if any were added. */
+    /** Page 1 <-> Page 2, cycling through extra pages if any were added. */
     fun nextPage() = copy(activePage = (activePage + 1) % pageCount)
 
-    fun addPage() = copy(pageCount = pageCount + 1, activePage = pageCount)
+    fun addPage() = if (pageCount >= MAX_PAGES) this else copy(pageCount = pageCount + 1, activePage = pageCount)
+
+    /** Pager: forward past the last page adds a new one (up to [MAX_PAGES]), otherwise wraps. */
+    fun stepPage(by: Int): BoardStore {
+        val n = activePage + by
+        return when {
+            n >= pageCount && pageCount < MAX_PAGES -> addPage()
+            else -> copy(activePage = ((n % pageCount) + pageCount) % pageCount)
+        }
+    }
 
     fun addFilter(name: String): BoardStore {
         val n = name.trim().uppercase()
@@ -62,6 +71,7 @@ data class BoardStore(
     companion object {
         val DEFAULT_FILTERS = listOf("INT", "AGI", "STR")
         const val MIN_PAGES = 2
+        const val MAX_PAGES = 10
 
         /** Entries with a null key come from the old flat format and land in [BoardKey.LEGACY]. */
         fun fromEntries(

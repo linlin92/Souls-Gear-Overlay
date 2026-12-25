@@ -111,4 +111,56 @@ class ReplaceV12Test {
         assertEquals(0.10f, e.left, 1e-5f); assertEquals(0.49f, e.right, 1e-5f)
         assertNotNull(ReplaceMatcher.titleStrip(e))
     }
+
+    // v1.2.1: Equipped-first scan order
+    @Test fun scanStartsAtEquippedThenSlotOne() {
+        var r = ReplaceSlots()
+        assertEquals("Equipped", r.stepLabel)
+        assertTrue(r.poll(b).session.readings.isEmpty()) // candidate not stamped during the Equipped step
+        r = r.observeEquipped(a, ReplaceSlot.HELM) // equipped read = Equipped step done
+        assertEquals("Slot #1", r.stepLabel)
+        r = r.poll(b)
+        assertEquals(b, r.session.readings[0])
+        assertEquals("Slot #2", r.withSession(r.session.step(1)).stepLabel)
+        assertEquals("Equipped", r.observeEquipped(emptyList(), null).observeEquipped(emptyList(), null).stepLabel) // popup closed
+        assertEquals(0, ReplaceSession(active = ReplaceSession.EQUIPPED).step(1).active)
+    }
+
+    @Test fun replacePagesAreIndependentTenSlotPages() {
+        var r = ReplaceSlots(equipped = a).poll(b)
+        assertEquals("Slot #1", r.session.let { "Slot #${it.active + 1}" })
+        r = r.stepPage(1)
+        assertEquals(1, r.page)
+        assertTrue(r.session.readings.isEmpty())
+        assertEquals("Slot #11", r.stepLabel)
+        r = r.poll(a).stepPage(-1)
+        assertEquals(b, r.session.readings[0]); assertEquals(1, r.session.readings.size)
+        assertEquals(9, r.stepPage(-1).page) // wraps within PAGES
+        assertTrue(r.hasReadings(ReplaceSlot.WPN))
+        assertEquals("#11 (ATK-CD)", ReplaceMatcher.summary(Preset("p", "P", mapOf(BoardKey("INT", 0) to setOf(Slot(0, 0)))), ReplaceSession(readings = mapOf(0 to a)), BoardStore().put(BoardKey("INT", 0), GearItem(Slot(0, 0), substats = a, tag = "x", verifiedAt = 0)), 10).substringAfter("Matches: "))
+    }
+
+    // v1.2.1: Page 1/2/3 pager (inventory)
+    @Test fun pagerGrowsToMaxAndLegacyTopBotBecomePage1And2() {
+        assertEquals("Page 1", BoardKey.pageLabel(0)); assertEquals("Page 2", BoardKey.pageLabel(1))
+        val legacy = BoardStore.fromEntries(listOf(BoardKey("INT", 0) to GearItem(Slot(0, 0), substats = emptyList(), tag = "T", verifiedAt = 0), BoardKey("INT", 1) to GearItem(Slot(0, 0), substats = emptyList(), tag = "B", verifiedAt = 0)))
+        assertEquals("T", legacy.gearOn(BoardKey("INT", 0))[Slot(0, 0)]?.tag)
+        assertEquals("INT Page 2", BoardKey("INT", 1).label)
+        var s = BoardStore().select("INT", 1)
+        s = s.stepPage(1)
+        assertEquals(2, s.activePage); assertEquals(3, s.pageCount) // grows past the last page
+        repeat(20) { s = s.stepPage(1) }
+        assertEquals(BoardStore.MAX_PAGES, s.pageCount)
+        assertEquals(BoardStore.MAX_PAGES - 1, s.stepPage(-1).copy(activePage = 0).stepPage(-1).activePage)
+        assertEquals(BoardStore.MAX_PAGES, s.addPage().pageCount)
+    }
+
+    // v1.2.1: orange-only substat pixels
+    @Test fun orangeFilterKeepsSubstatsAndDropsWhitePrimaryStats() {
+        assertTrue(OrangeFilter.isOrange(225, 200, 160))
+        assertTrue(!OrangeFilter.isOrange(205, 193, 177))
+        assertTrue(!OrangeFilter.isOrange(40, 30, 20))
+        val m = OrangeFilter.mask(intArrayOf(0xFFE1C8A0.toInt(), 0xFFCDC1B1.toInt()))
+        assertEquals(0xFF000000.toInt(), m[0]); assertEquals(0xFFFFFFFF.toInt(), m[1])
+    }
 }

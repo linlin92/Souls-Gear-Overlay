@@ -134,7 +134,7 @@ private fun Home() {
         ) {
             Text("How the grid order works", style = MaterialTheme.typography.titleSmall)
             Text(
-                "Tags are saved by grid position (filter + Top/Bot page + cell), not by the item itself. " +
+                "Tags are saved by grid position (filter + Page 1/2/3... page + cell), not by the item itself. " +
                     "SOULS reorders the gear list when you equip or unequip a piece, enhance its level, " +
                     "add or change a Refinement, or change the in-game sort/filter. After any of those, " +
                     "the piece in a cell may no longer be the one you mapped. Scan that cell again: if the app " +

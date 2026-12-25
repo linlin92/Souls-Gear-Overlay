@@ -154,10 +154,9 @@ class OverlayService : Service() {
         val c = Repository.calibration
         val preset = Repository.selectedPreset
         // Top-left equipped card first: it decides whether the bottom-grid labels are still valid.
-        val eqBox = ReplaceMatcher.equippedRect(c.replaceOcr)
-        val eq = SubstatParser.parse(ocr!!.read(frame, eqBox))
+        val eq = SubstatParser.parse(ocr!!.read(frame, ReplaceMatcher.EQUIPPED_STATS, orangeOnly = true))
         val before = state.replaceSlots.equipped
-        val title = if (eq.isNotEmpty() && eq != before) ocr!!.read(frame, ReplaceMatcher.titleStrip(eqBox)) else ""
+        val title = if (eq.isNotEmpty() && eq != before) ocr!!.read(frame, ReplaceMatcher.EQUIPPED_TITLE) else ""
         val name = ItemNames.title(title)
         state.replaceSlots = state.replaceSlots.observeEquipped(eq, ItemNames.slotOf(name))
         if (eq.isNotEmpty() && preset != null) {
@@ -348,7 +347,7 @@ class OverlayService : Service() {
             }
         }
         fun presets() = Repository.presetNamesFor(Fingerprint.of(fresh.equipType?.let(ReplaceSlot::of), name, fresh.refine, seen))
-            .let { if (it.isEmpty()) "" else " · " + it.joinToString(", ") }
+            .let { if (it.isEmpty()) "" else ", " + it.joinToString(", ") }
         if (existing == null) {
             Repository.putGear(board, fresh)
             remember()
@@ -442,7 +441,7 @@ class OverlayService : Service() {
         private const val ACTION_STOP = "com.souls.gear.STOP"
         private const val EXTRA_RESULT_CODE = "resultCode"
         private const val EXTRA_DATA = "data"
-        private const val CAPTURE_STOPPED_MSG = "Screen capture stopped by Android — restart overlay from the app"
+        private const val CAPTURE_STOPPED_MSG = "Screen capture stopped by Android: restart overlay from the app"
         private const val HIDE_SETTLE_MS = 250L
         private const val PANE_OPEN_DELAY_MS = 700L
         private const val WATCH_INTERVAL_MS = 600L

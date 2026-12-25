@@ -30,16 +30,23 @@ object ReplaceMatcher {
     /** Top-left equipped card's substat column: the candidate box mirrored across the screen centre. */
     fun equippedRect(candidate: NRect) = NRect(1f - candidate.right, candidate.top, 1f - candidate.left, candidate.bottom)
 
+    /** Top-left equipped icon (measured); its tag pill sits top-centre just inside it. */
+    val EQUIPPED_ICON = NRect(0.198f, 0.252f, 0.350f, 0.323f)
+    /** Generous stat area of the equipped card; read orange-only so white primary stats are ignored. */
+    val EQUIPPED_STATS = NRect(0.08f, 0.395f, 0.46f, 0.555f)
+    /** Equipped item title line. */
+    val EQUIPPED_TITLE = NRect(0.08f, 0.342f, 0.47f, 0.372f)
+
     /** Strip just above a card's substat box, where the item title sits. */
     fun titleStrip(box: NRect) = NRect(box.left, (box.top - 0.14f).coerceAtLeast(0f), box.right, box.top)
 
     /** One-line banner above the 5x2 grid. */
-    fun summary(preset: Preset?, session: ReplaceSession, store: BoardStore): String {
-        if (preset == null) return "No preset selected — showing substat tags"
+    fun summary(preset: Preset?, session: ReplaceSession, store: BoardStore, pageOffset: Int = 0): String {
+        if (preset == null) return "No preset selected, showing substat tags"
         val hits = session.readings.toSortedMap().mapNotNull { (i, r) ->
-            find(r, preset, store)?.let { "#${i + 1} (${TagFormatter.compactTag(r)})" }
+            find(r, preset, store)?.let { "#${pageOffset + i + 1} (${TagFormatter.compactTag(r)})" }
         }
-        return if (hits.isEmpty()) "${preset.name}: no matches yet" else "${preset.name} Matches: ${hits.joinToString(" · ")}"
+        return if (hits.isEmpty()) "${preset.name}: no matches yet" else "${preset.name} Matches: ${hits.joinToString(", ")}"
     }
 }
 
@@ -48,18 +55,21 @@ object ReplaceMatcher {
  * Identical consecutive readings are debounced; saved inventory maps are never touched.
  */
 data class ReplaceSession(
+    /** 0..9 within the page, or [EQUIPPED] while the top-left equipped card is the current step. */
     val active: Int = 0,
     val readings: Map<Int, List<Substat>> = emptyMap(),
     private val last: List<Substat>? = null,
 ) {
     /** Stamps [reading] on the active slot; returns `this` if empty or identical to the previous reading. */
     fun offer(reading: List<Substat>): ReplaceSession =
-        if (reading.isEmpty() || reading == last) this
+        if (active < 0 || reading.isEmpty() || reading == last) this
         else copy(readings = readings + (active to reading), last = reading)
 
     fun select(i: Int) = copy(active = ((i % ReplaceMatcher.CELLS) + ReplaceMatcher.CELLS) % ReplaceMatcher.CELLS)
-    fun step(by: Int) = select(active + by)
+    fun step(by: Int) = if (active < 0) select(if (by > 0) 0 else ReplaceMatcher.CELLS - 1) else select(active + by)
     fun cleared() = ReplaceSession()
+
+    companion object { const val EQUIPPED = -1 }
 }
 
 enum class ReplaceSlot(val label: String) {
@@ -77,7 +87,10 @@ enum class ReplaceSlot(val label: String) {
  */
 data class ReplaceSlots(
     val activeSlot: ReplaceSlot = ReplaceSlot.WPN,
-    val sessions: Map<ReplaceSlot, ReplaceSession> = emptyMap(),
+    /** One session per (gear type, page); a page holds [ReplaceMatcher.CELLS] slots. */
+    val sessions: Map<Pair<ReplaceSlot, Int>, ReplaceSession> = emptyMap(),
+    /** 0-based picker page: Page 1 = slots 1-10, Page 2 = 11-20, ... */
+    val page: Int = 0,
     val emptyPolls: Int = 0,
     val tagsHidden: Boolean = false,
     /** Top-left equipped card's reading; null while the popup isn't open. */
@@ -85,17 +98,26 @@ data class ReplaceSlots(
     private val equippedNext: List<Substat>? = null,
     private val equippedMissing: Int = 0,
 ) {
-    val session: ReplaceSession get() = sessions[activeSlot] ?: ReplaceSession()
+    /** Fresh sessions start on the Equipped step until the equipped card has been read, then on slot #1. */
+    private fun fresh() = ReplaceSession(active = if (equipped != null) 0 else ReplaceSession.EQUIPPED)
 
-    fun hasReadings(slot: ReplaceSlot) = sessions[slot]?.readings?.isNotEmpty() == true
+    val session: ReplaceSession get() = sessions[activeSlot to page] ?: fresh()
 
-    fun withSession(s: ReplaceSession) = copy(sessions = sessions + (activeSlot to s))
+    /** Label of the current step: "Equipped" or "Slot #N" (numbered across pages). */
+    val stepLabel: String get() = session.active.let { if (it < 0) "Equipped" else "Slot #${page * ReplaceMatcher.CELLS + it + 1}" }
+
+    fun hasReadings(slot: ReplaceSlot) = sessions.any { (k, v) -> k.first == slot && v.readings.isNotEmpty() }
+
+    fun withSession(s: ReplaceSession) = copy(sessions = sessions + ((activeSlot to page) to s))
+
+    /** Pager: shows only that page's 10 slots; other pages are untouched. */
+    fun stepPage(by: Int) = copy(page = ((page + by) % PAGES + PAGES) % PAGES, emptyPolls = 0, tagsHidden = false)
 
     /** Switching tabs shows that gear type's own readings and unhides. */
     fun selectSlot(slot: ReplaceSlot) = copy(activeSlot = slot, emptyPolls = 0, tagsHidden = false)
 
     /** Clears only the active gear type (cell back to #1). */
-    fun clearActive() = withSession(ReplaceSession())
+    fun clearActive() = withSession(fresh())
 
     /** Unhide (manual Read, Auto turned off). */
     fun reveal() = copy(emptyPolls = 0, tagsHidden = false)
@@ -130,5 +152,5 @@ data class ReplaceSlots(
         }
     }
 
-    companion object { const val HIDE_AFTER = 2 }
+    companion object { const val HIDE_AFTER = 2; const val PAGES = 10 }
 }
