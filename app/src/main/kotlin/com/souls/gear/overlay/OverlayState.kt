@@ -32,7 +32,11 @@ class OverlayState {
     var gridOn by mutableStateOf(true)
     var mode by mutableStateOf(PanelMode.INV)
     /** Replace mode: live OCR sweep of the candidate piece. */
-    var auto by mutableStateOf(true)
+    var auto by mutableStateOf(false)
+    /** Boss preset name seen on "Deck Setup Information" (offered as a one-tap chip). */
+    var deckBoss by mutableStateOf<String?>(null)
+    /** Boss name already applied via the chip, so the chip doesn't reappear while the notice is on screen. */
+    var deckDone: String? = null
     /** Replace mode: temporary labels on the 5x2 picker (never saved). */
     var replaceSlots by mutableStateOf(ReplaceSlots())
     /** Session of the active gear-type tab. */
@@ -54,7 +58,8 @@ class OverlayState {
         mode = m
         banner = null
         presetListOpen = false; filterListOpen = false; accountListOpen = false
-        if (m == PanelMode.REPLACE) { auto = true; replaceSlots = ReplaceSlots() }
+        auto = m == PanelMode.REPLACE // Replace sweeps by default; Inventory Auto is opt-in
+        if (m == PanelMode.REPLACE) replaceSlots = ReplaceSlots()
     }
 
     fun onBoardSwitched() { selected = Slot(0, 0); banner = null }

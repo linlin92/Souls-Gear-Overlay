@@ -27,6 +27,12 @@ object ReplaceMatcher {
             ?: pieces.firstOrNull { p -> TagFormatter.compactTag(p.item.substats) == tag }
     }
 
+    /** Top-left equipped card's substat column: the candidate box mirrored across the screen centre. */
+    fun equippedRect(candidate: NRect) = NRect(1f - candidate.right, candidate.top, 1f - candidate.left, candidate.bottom)
+
+    /** Strip just above a card's substat box, where the item title sits. */
+    fun titleStrip(box: NRect) = NRect(box.left, (box.top - 0.14f).coerceAtLeast(0f), box.right, box.top)
+
     /** One-line banner above the 5x2 grid. */
     fun summary(preset: Preset?, session: ReplaceSession, store: BoardStore): String {
         if (preset == null) return "No preset selected — showing substat tags"
@@ -56,7 +62,15 @@ data class ReplaceSession(
     fun cleared() = ReplaceSession()
 }
 
-enum class ReplaceSlot(val label: String) { WPN("Wpn"), HELM("Helm"), ARMOR("Armor"), BOOTS("Boots") }
+enum class ReplaceSlot(val label: String) {
+    WPN("Wpn"), HELM("Helm"), ARMOR("Armor"), BOOTS("Boots");
+
+    companion object {
+        fun of(t: EquipType) = when (t) {
+            EquipType.WEAPON -> WPN; EquipType.HAT -> HELM; EquipType.ROBE -> ARMOR; EquipType.BOOTS -> BOOTS
+        }
+    }
+}
 
 /**
  * One independent [ReplaceSession] per gear type, plus the auto-hide state. Hiding never drops readings.
@@ -66,6 +80,10 @@ data class ReplaceSlots(
     val sessions: Map<ReplaceSlot, ReplaceSession> = emptyMap(),
     val emptyPolls: Int = 0,
     val tagsHidden: Boolean = false,
+    /** Top-left equipped card's reading; null while the popup isn't open. */
+    val equipped: List<Substat>? = null,
+    private val equippedNext: List<Substat>? = null,
+    private val equippedMissing: Int = 0,
 ) {
     val session: ReplaceSession get() = sessions[activeSlot] ?: ReplaceSession()
 
@@ -88,6 +106,29 @@ data class ReplaceSlots(
             val n = emptyPolls + 1
             copy(emptyPolls = n, tagsHidden = tagsHidden || n >= HIDE_AFTER)
         } else withSession(session.offer(reading)).reveal()
+
+    /**
+     * Feeds the top-left equipped card. A *different* reading (confirmed on two polls, to ride out OCR
+     * noise) means another hero/piece/swap: every temporary 5x2 label is dropped and the tab follows
+     * [slot] when it was classified. [HIDE_AFTER] empty polls in a row mean the popup closed: labels are dropped.
+     */
+    fun observeEquipped(reading: List<Substat>, slot: ReplaceSlot?): ReplaceSlots {
+        if (reading.isEmpty()) {
+            val n = equippedMissing + 1
+            return if (n >= HIDE_AFTER) copy(sessions = emptyMap(), equipped = null, equippedNext = null, equippedMissing = n, emptyPolls = 0, tagsHidden = false)
+            else copy(equippedMissing = n)
+        }
+        val seen = copy(equippedMissing = 0)
+        return when {
+            reading == equipped -> seen.copy(equippedNext = null)
+            equipped != null && reading != equippedNext -> seen.copy(equippedNext = reading)
+            else -> seen.copy(
+                equipped = reading, equippedNext = null,
+                sessions = emptyMap(), emptyPolls = 0, tagsHidden = false,
+                activeSlot = slot ?: activeSlot,
+            )
+        }
+    }
 
     companion object { const val HIDE_AFTER = 2 }
 }

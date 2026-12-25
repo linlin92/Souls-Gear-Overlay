@@ -3,7 +3,12 @@ package com.souls.gear.data
 import com.souls.gear.core.BoardKey
 import com.souls.gear.core.Calibration
 import com.souls.gear.core.NRect
+import com.souls.gear.core.Fingerprint
 import com.souls.gear.core.Preset
+import com.souls.gear.core.PresetPrint
+import com.souls.gear.core.ReplaceSlot
+import com.souls.gear.core.StatType
+import com.souls.gear.core.Substat
 import com.souls.gear.core.Slot
 import org.json.JSONArray
 import org.json.JSONObject
@@ -37,6 +42,21 @@ object PresetCodec {
             if (m.isEmpty()) null else BoardKey(b.getString("filter"), b.getInt("page")) to m
         }.toMap()
         return Preset(p.getString("id"), p.getString("name"), boards, heroes)
+    }
+
+    fun encodePrint(p: PresetPrint): JSONObject = JSONObject()
+        .put("preset", p.presetId).put("slot", p.print.slot?.name ?: JSONObject.NULL)
+        .put("name", p.print.name).put("level", p.print.level ?: JSONObject.NULL)
+        .put("stats", JSONArray(p.print.stats.map { JSONObject().put("t", it.type.name).put("v", it.value).put("p", it.percent) }))
+
+    fun decodePrint(o: JSONObject): PresetPrint? {
+        val stats = o.optJSONArray("stats").objects().mapNotNull { s ->
+            StatType.entries.firstOrNull { it.name == s.optString("t") }?.let { Substat(it, s.getDouble("v"), s.getBoolean("p")) }
+        }
+        if (stats.isEmpty()) return null
+        val slot = if (o.isNull("slot")) null else ReplaceSlot.entries.firstOrNull { it.name == o.optString("slot") }
+        val level = if (o.isNull("level")) null else o.optInt("level")
+        return PresetPrint(o.getString("preset"), Fingerprint.of(slot, o.optString("name", ""), level, stats))
     }
 
     fun encodeCalibration(c: Calibration, into: JSONObject) {

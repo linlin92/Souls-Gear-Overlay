@@ -34,7 +34,12 @@ import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.souls.gear.core.BoardKey
 import com.souls.gear.core.DriftDetector
+import com.souls.gear.core.DeckSetup
 import com.souls.gear.core.DriftResult
+import com.souls.gear.core.Fingerprint
+import com.souls.gear.core.ItemNames
+import com.souls.gear.core.ReplaceMatcher
+import com.souls.gear.core.ReplaceSlot
 import com.souls.gear.core.GearItem
 import com.souls.gear.core.EquipType
 import com.souls.gear.core.GridGeometry
@@ -108,18 +113,23 @@ class OverlayService : Service() {
         addPanelWindow()
         // Auto-watch: runs only in Replace mode with Auto on; collectLatest cancels it on any change.
         scope.launch {
-            snapshotFlow { state.mode == PanelMode.REPLACE && state.auto && !state.captureStopped && !state.calibrating }
+            snapshotFlow { state.auto && !state.captureStopped && !state.calibrating }
                 .distinctUntilChanged()
                 .collectLatest { on -> if (on) while (true) { watchOnce(); delay(WATCH_INTERVAL_MS) } }
         }
     }
 
-    /** One sweep: grab a frame, OCR only the candidate column, stamp the active slot, recycle everything. */
+    private var tick = 0
+    private var deckMisses = 0
+    private var lastInvKey: String? = null
+    private var lastCandidatePrint: List<com.souls.gear.core.Substat>? = null
+
+    /** One sweep: grab a frame, OCR only the needed boxes, recycle everything. */
     private suspend fun watchOnce() {
         val frame = withContext(Dispatchers.Default) { capturer?.grab() } ?: return
         try {
-            val text = ocr!!.read(frame, Repository.calibration.replaceOcr)
-            state.replaceSlots = state.replaceSlots.poll(SubstatParser.parse(text))
+            if (tick++ % DECK_EVERY == 0) checkDeck(frame)
+            if (state.mode == PanelMode.REPLACE) watchReplace(frame) else watchInventory(frame)
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -127,6 +137,55 @@ class OverlayService : Service() {
         } finally {
             frame.recycle()
         }
+    }
+
+    /** "Deck Setup Information": offer the boss name as a one-tap preset chip. */
+    private suspend fun checkDeck(frame: android.graphics.Bitmap) {
+        val boss = DeckSetup.presetName(runCatching { ocr!!.read(frame, DeckSetup.NOTICE_RECT) }.getOrDefault(""))
+        if (boss != null) {
+            deckMisses = 0
+            if (boss != state.deckDone) state.deckBoss = boss
+        } else if (++deckMisses >= DECK_GONE_AFTER) {
+            state.deckBoss = null; state.deckDone = null
+        }
+    }
+
+    private suspend fun watchReplace(frame: android.graphics.Bitmap) {
+        val c = Repository.calibration
+        val preset = Repository.selectedPreset
+        // Top-left equipped card first: it decides whether the bottom-grid labels are still valid.
+        val eqBox = ReplaceMatcher.equippedRect(c.replaceOcr)
+        val eq = SubstatParser.parse(ocr!!.read(frame, eqBox))
+        val before = state.replaceSlots.equipped
+        val title = if (eq.isNotEmpty() && eq != before) ocr!!.read(frame, ReplaceMatcher.titleStrip(eqBox)) else ""
+        val name = ItemNames.title(title)
+        state.replaceSlots = state.replaceSlots.observeEquipped(eq, ItemNames.slotOf(name))
+        if (eq.isNotEmpty() && preset != null) {
+            Repository.recordPrint(preset.id, Fingerprint.of(ItemNames.slotOf(name) ?: state.replaceSlots.activeSlot, name, null, eq))
+        }
+        val reading = SubstatParser.parse(ocr!!.read(frame, c.replaceOcr))
+        state.replaceSlots = state.replaceSlots.poll(reading)
+        // A candidate is remembered only once it matches a piece of the active preset.
+        if (reading.isNotEmpty() && preset != null && reading != lastCandidatePrint &&
+            ReplaceMatcher.find(reading, preset, Repository.store) != null
+        ) {
+            lastCandidatePrint = reading
+            val cn = ItemNames.title(ocr!!.read(frame, ReplaceMatcher.titleStrip(c.replaceOcr)))
+            Repository.recordPrint(preset.id, Fingerprint.of(ItemNames.slotOf(cn) ?: state.replaceSlots.activeSlot, cn, null, reading))
+        }
+    }
+
+    /** Inventory auto-read: the open item card is read onto the selected cell (same rules as a manual Scan). */
+    private suspend fun watchInventory(frame: android.graphics.Bitmap) {
+        if (state.deckBoss != null || state.deckDone != null) return // Deck Setup screen, not an item card
+        val box = Repository.calibration.ocr
+        val text = ocr!!.read(frame, box)
+        if (SubstatParser.parse(text).isEmpty()) { lastInvKey = null; return }
+        val key = "${Repository.activeBoard}|${state.selected}|$text"
+        if (key == lastInvKey) return
+        lastInvKey = key
+        val header = runCatching { ocr!!.read(frame, NRect(0.15f, (box.top - 0.30f).coerceAtLeast(0.05f), 0.95f, box.top)) }.getOrDefault("")
+        handleScan(Repository.activeBoard, state.selected, text, SubstatParser.parseEquipType(header), ItemNames.title(header))
     }
 
     private fun readOnce() {
@@ -217,10 +276,10 @@ class OverlayService : Service() {
                 GridGeometry.cellAt(Repository.calibration.replaceGrid, e.rawX / screenW, e.rawY / screenH, rows = 2)?.let { s ->
                     state.replace = state.replace.select(s.row * Slot.COLS + s.col)
                 }
-            } else if (live && state.mapping) {
+            } else if (live && (state.mapping || state.auto)) {
                 GridGeometry.cellAt(Repository.calibration.grid, e.rawX / screenW, e.rawY / screenH)?.let { slot ->
                     state.selected = slot
-                    scope.launch { delay(PANE_OPEN_DELAY_MS); scan(slot) }
+                    if (state.mapping) scope.launch { delay(PANE_OPEN_DELAY_MS); scan(slot) }
                 }
             }
             false
@@ -249,7 +308,7 @@ class OverlayService : Service() {
                     ocr!!.read(frame, NRect(0.15f, (box.top - 0.30f).coerceAtLeast(0.05f), 0.95f, box.top))
                 }.getOrDefault("")
                 frame.recycle()
-                handleScan(board, slot, text, SubstatParser.parseEquipType(header))
+                handleScan(board, slot, text, SubstatParser.parseEquipType(header), ItemNames.title(header))
             } catch (e: Exception) {
                 state.banner = Banner.Error("Scan failed: ${e.message}")
             } finally {
@@ -259,7 +318,7 @@ class OverlayService : Service() {
         }
     }
 
-    private fun handleScan(board: BoardKey, slot: com.souls.gear.core.Slot, text: String, equipType: EquipType? = null) {
+    private fun handleScan(board: BoardKey, slot: com.souls.gear.core.Slot, text: String, equipType: EquipType? = null, name: String = "") {
         val seen = SubstatParser.parse(text)
         if (seen.isEmpty()) {
             val snip = text.lines().map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" / ").take(80)
@@ -281,16 +340,27 @@ class OverlayService : Service() {
             customTag = existing?.customTag,
         )
         val where = "(${slot.row + 1},${slot.col + 1})"
+        // Remember the card for the active preset when this cell belongs to it (for cross-mode matching).
+        fun remember() {
+            val p = Repository.selectedPreset ?: return
+            if (slot in p.slotsOn(board)) {
+                Repository.recordPrint(p.id, Fingerprint.of(fresh.equipType?.let(ReplaceSlot::of), name, fresh.refine, seen))
+            }
+        }
+        fun presets() = Repository.presetNamesFor(Fingerprint.of(fresh.equipType?.let(ReplaceSlot::of), name, fresh.refine, seen))
+            .let { if (it.isEmpty()) "" else " · " + it.joinToString(", ") }
         if (existing == null) {
             Repository.putGear(board, fresh)
-            state.banner = Banner.Match("Mapped $where ${fresh.label}")
+            remember()
+            state.banner = Banner.Match("Mapped $where ${fresh.label}" + presets())
             if (state.mapping) state.selected = GridGeometry.next(slot)
             return
         }
         when (val r = DriftDetector.check(existing.substats, seen)) {
             DriftResult.Match -> {
                 Repository.putGear(board, existing.copy(verifiedAt = now))
-                state.banner = Banner.Match("Match $where ${existing.label}")
+                remember()
+                state.banner = Banner.Match("Match $where ${existing.label}" + presets())
                 if (state.mapping) state.selected = GridGeometry.next(slot)
             }
             DriftResult.Unreadable -> state.banner = Banner.Error("Too little text read - try again")
@@ -376,6 +446,8 @@ class OverlayService : Service() {
         private const val HIDE_SETTLE_MS = 250L
         private const val PANE_OPEN_DELAY_MS = 700L
         private const val WATCH_INTERVAL_MS = 600L
+        private const val DECK_EVERY = 3
+        private const val DECK_GONE_AFTER = 3
 
         fun start(context: Context, resultCode: Int, data: Intent) {
             context.startForegroundService(

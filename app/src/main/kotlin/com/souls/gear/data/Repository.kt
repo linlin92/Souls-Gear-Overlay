@@ -10,6 +10,8 @@ import com.souls.gear.core.BoardKey
 import com.souls.gear.core.BoardStore
 import com.souls.gear.core.Calibration
 import com.souls.gear.core.EquipType
+import com.souls.gear.core.Fingerprint
+import com.souls.gear.core.Fingerprints
 import com.souls.gear.core.GearItem
 import com.souls.gear.core.Preset
 import com.souls.gear.core.Slot
@@ -82,6 +84,24 @@ object Repository {
         it.copy(presets = it.presets + p, selectedPresetId = p.id)
     }
 
+    /** Activates the preset called [name] (case-insensitive), creating it first if it's new. */
+    fun usePreset(name: String) {
+        val n = name.trim()
+        val existing = presets.firstOrNull { it.name.equals(n, ignoreCase = true) }
+        if (existing != null) selectPreset(existing.id) else addPreset(n)
+    }
+
+    /** Remembers [fp] for [presetId]; writes nothing when it's already stored. */
+    fun recordPrint(presetId: String, fp: Fingerprint) {
+        val cur = book.active.prints
+        val next = Fingerprints.add(cur, presetId, fp)
+        if (next != cur) edit { it.copy(prints = next) }
+    }
+
+    /** Names of every preset (of the active account) whose stored fingerprint matches [fp]. */
+    fun presetNamesFor(fp: Fingerprint): List<String> =
+        Fingerprints.presetsFor(book.active.prints, fp).mapNotNull { id -> presets.firstOrNull { it.id == id }?.name }
+
     fun renamePreset(id: String, name: String) = editPresets { ps ->
         ps.map { if (it.id == id) it.copy(name = name.trim().ifEmpty { it.name }) else it }
     }
@@ -123,6 +143,7 @@ object Repository {
         put("id", a.id)
         put("name", a.name)
         put("selectedPresetId", a.selectedPresetId ?: JSONObject.NULL)
+        put("prints", JSONArray(a.prints.map(PresetCodec::encodePrint)))
         encodeBoards(a.presets, a.store)
     }
 
@@ -192,7 +213,8 @@ object Repository {
             pageCount = o.optInt("pageCount", BoardStore.MIN_PAGES),
         )
         val sel = if (o.isNull("selectedPresetId")) null else o.optString("selectedPresetId", "").ifEmpty { null }
-        return AccountProfile(id, name, presets, store, sel).normalized()
+        val prints = o.optJSONArray("prints").objects().mapNotNull(PresetCodec::decodePrint)
+        return AccountProfile(id, name, presets, store, sel, prints).normalized()
     }
 
 }

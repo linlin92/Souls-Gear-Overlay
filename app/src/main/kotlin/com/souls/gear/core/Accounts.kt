@@ -7,10 +7,16 @@ data class AccountProfile(
     val presets: List<Preset> = emptyList(),
     val store: BoardStore = BoardStore(),
     val selectedPresetId: String? = null,
+    /** Stat fingerprints remembered per preset, for cross-mode matching. */
+    val prints: List<PresetPrint> = emptyList(),
 ) {
-    /** Drops a selection that no longer points at one of this account's presets. */
-    fun normalized(): AccountProfile =
-        if (selectedPresetId == null || presets.any { it.id == selectedPresetId }) this else copy(selectedPresetId = null)
+    /** Drops a selection / prints that no longer point at one of this account's presets. */
+    fun normalized(): AccountProfile {
+        val ids = presets.map { it.id }.toSet()
+        val sel = selectedPresetId?.takeIf { it in ids }
+        val keep = if (prints.all { it.presetId in ids }) prints else prints.filter { it.presetId in ids }
+        return if (sel == selectedPresetId && keep === prints) this else copy(selectedPresetId = sel, prints = keep)
+    }
 }
 
 /** Immutable, Android-free set of accounts (always at least one) plus which one is active. */

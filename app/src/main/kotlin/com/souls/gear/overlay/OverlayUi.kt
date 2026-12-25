@@ -41,6 +41,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.souls.gear.core.BoardKey
+import com.souls.gear.core.Fingerprint
 import com.souls.gear.core.GridGeometry
 import com.souls.gear.core.NRect
 import com.souls.gear.core.PresetMatcher
@@ -71,6 +72,7 @@ fun MarkerLayer(state: OverlayState, screenW: Int, screenH: Int) {
             val r = GridGeometry.cellRect(calib.grid, slot)
             val item = gear[slot]
             val inPreset = PresetMatcher.isMatch(preset, board, slot, gear)
+            val hits = item?.let { Repository.presetNamesFor(Fingerprint.of(it)) } ?: emptyList()
             val isSel = state.mapping && slot == state.selected
             val showUnmapped = item == null && state.mapping
             if (item == null && !showUnmapped) continue
@@ -100,14 +102,15 @@ fun MarkerLayer(state: OverlayState, screenW: Int, screenH: Int) {
             ) {
                 if (item == null) {
                     Text("?", color = Color(0x99FFFFFF), fontSize = 18.sp, modifier = Modifier.align(Alignment.Center))
-                } else if (inPreset || Repository.allTags) {
+                } else if (inPreset || Repository.allTags || hits.isNotEmpty()) {
                     Text(
-                        (if (inPreset) "★ " else "") + item.label,
+                        (if (inPreset) "★ " else "") + if (hits.isNotEmpty()) hits.joinToString(", ") else item.label,
                         color = if (inPreset) Color(0xFFFFD54F) else Color.White,
                         fontSize = 9.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .padding(bottom = 2.dp)
@@ -158,6 +161,20 @@ private fun ReplaceLayer(state: OverlayState, screenW: Int, screenH: Int) {
                 ReplaceMatcher.summary(preset, session, store),
                 color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.background(PillBg, RoundedCornerShape(8.dp)).padding(horizontal = 6.dp, vertical = 3.dp),
+            )
+        }
+        // Tag of the piece currently equipped (top-left card), read automatically on open.
+        state.replaceSlots.equipped?.let { eq ->
+            val box = ReplaceMatcher.equippedRect(calib.replaceOcr)
+            val hit = ReplaceMatcher.find(eq, preset, store) != null
+            Text(
+                TagFormatter.compactTag(eq),
+                color = if (hit) Color.White else Color(0xFFB0B7C3),
+                fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+                modifier = Modifier
+                    .offset { IntOffset((box.left * screenW).roundToInt(), (box.top * screenH).roundToInt() - 28.dp.roundToPx()) }
+                    .background(if (hit) MatchPill else Color(0xCC3A4150), RoundedCornerShape(6.dp))
+                    .padding(horizontal = 4.dp, vertical = 1.dp),
             )
         }
         for (i in 0 until ReplaceMatcher.CELLS) {
@@ -261,9 +278,21 @@ fun ControlPanel(
         }
         if (state.collapsed) return@Column
 
+        state.deckBoss?.let { boss ->
+            val known = Repository.presets.any { it.name.equals(boss, ignoreCase = true) }
+            Chip(if (known) "Use: $boss" else "+ Preset: $boss", bg = Emerald, color = Color.Black) {
+                Repository.usePreset(boss); state.deckDone = boss; state.deckBoss = null
+            }
+        }
+
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Chip("Inv", bg = if (!replace) Amber else Color(0x33FFFFFF), color = if (!replace) Color.Black else Color.White) { state.switchMode(PanelMode.INV) }
             Chip("Replace", bg = if (replace) Amber else Color(0x33FFFFFF), color = if (replace) Color.Black else Color.White) { state.switchMode(PanelMode.REPLACE) }
+            Chip(if (state.auto) "Auto ✓" else "Auto", bg = if (state.auto) Emerald else Color(0x33FFFFFF),
+                color = if (state.auto) Color.Black else Color.White) {
+                state.auto = !state.auto
+                if (!state.auto) state.replaceSlots = state.replaceSlots.reveal()
+            }
         }
 
         if (replace) {
@@ -283,11 +312,6 @@ fun ControlPanel(
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Chip(if (state.gridOn) "Grid ✓" else "Grid") { state.gridOn = !state.gridOn }
             if (replace) {
-                Chip(if (state.auto) "Auto ✓" else "Auto", bg = if (state.auto) Emerald else Color(0x33FFFFFF),
-                    color = if (state.auto) Color.Black else Color.White) {
-                    state.auto = !state.auto
-                    if (!state.auto) state.replaceSlots = state.replaceSlots.reveal()
-                }
                 Chip("Clear") { state.replaceSlots = state.replaceSlots.clearActive() }
             } else {
                 Chip(if (Repository.allTags) "Tags ✓" else "Tags") { Repository.saveAllTags(!Repository.allTags) }
