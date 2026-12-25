@@ -158,11 +158,11 @@ class OverlayService : Service() {
         val before = state.replaceSlots.equipped
         val title = if (eq.isNotEmpty() && eq != before) ocr!!.read(frame, ReplaceMatcher.EQUIPPED_TITLE) else ""
         val name = ItemNames.title(title)
-        state.replaceSlots = state.replaceSlots.observeEquipped(eq, ItemNames.slotOf(name), ItemNames.classOf(name))
+        val reading = SubstatParser.parse(ocr!!.read(frame, c.replaceOcr))
+        state.replaceSlots = state.replaceSlots.observeEquipped(eq, ItemNames.slotOf(name), ItemNames.classOf(name), candidateActive = reading.isNotEmpty())
         if (eq.isNotEmpty() && preset != null) {
             Repository.recordPrint(preset.id, Fingerprint.of(ItemNames.slotOf(name) ?: state.replaceSlots.activeSlot, name, null, eq))
         }
-        val reading = SubstatParser.parse(ocr!!.read(frame, c.replaceOcr))
         state.replaceSlots = state.replaceSlots.poll(reading)
         // A candidate is remembered only once it matches a piece of the active preset.
         if (reading.isNotEmpty() && preset != null && reading != lastCandidatePrint &&

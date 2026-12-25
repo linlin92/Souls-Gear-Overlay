@@ -24,7 +24,7 @@ class OcrEngine {
         val raw = Bitmap.createBitmap(frame, x, y, w, h)
         val crop = if (!orangeOnly) raw else try {
             val px = IntArray(w * h).also { raw.getPixels(it, 0, w, 0, 0, w, h) }
-            Bitmap.createBitmap(OrangeFilter.mask(px), w, h, Bitmap.Config.ARGB_8888)
+            Bitmap.createBitmap(OrangeFilter.mask(px, w), w, h, Bitmap.Config.ARGB_8888)
         } finally {
             raw.recycle()
         }

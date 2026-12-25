@@ -116,7 +116,7 @@ class ReplaceV12Test {
     @Test fun scanStartsAtEquippedThenSlotOne() {
         var r = ReplaceSlots()
         assertEquals("Equipped", r.stepLabel)
-        assertTrue(r.poll(b).session.readings.isEmpty()) // candidate not stamped during the Equipped step
+        assertEquals(b, r.poll(b).session.readings[0]) // candidate reading moves on to Slot #1 and stamps
         r = r.observeEquipped(a, ReplaceSlot.HELM) // equipped read = Equipped step done
         assertEquals("Slot #1", r.stepLabel)
         r = r.poll(b)
@@ -211,8 +211,43 @@ class ReplaceV12Test {
         assertTrue(!OrangeFilter.isOrange(210, 210, 210))
         assertTrue(!OrangeFilter.isOrange(205, 193, 177)) // white primary stat
         assertTrue(!OrangeFilter.isOrange(30, 25, 20))    // dark card background
-        assertTrue(!OrangeFilter.isOrange(120, 90, 50))   // brown frame
-        assertTrue(!OrangeFilter.isOrange(200, 160, 60))  // gold frame
+        assertTrue(OrangeFilter.isOrange(173, 133, 73))   // saturated gold is no longer capped out
+    }
+
+    // v1.2.3
+    @Test fun measuredStaffOfInfinityColours() {
+        assertTrue(OrangeFilter.isOrange(242, 212, 157))  // bright orange
+        assertTrue(OrangeFilter.isOrange(195, 171, 130))
+        assertTrue(OrangeFilter.isOrange(162, 140, 105))  // dim orange
+        assertTrue(OrangeFilter.isOrange(138, 119, 95))
+        assertTrue(!OrangeFilter.isOrange(213, 200, 181)) // white primary stat
+        assertTrue(!OrangeFilter.isOrange(41, 29, 22))    // dark brown background
+    }
+
+    @Test fun isolatedSpecksAreDroppedButStrokesKept() {
+        val o = 0xFFF2D49D.toInt(); val n = 0xFF291D16.toInt()
+        // 3x3: centre speck alone; then a 2-pixel stroke on a second row set
+        val speck = OrangeFilter.mask(intArrayOf(n, n, n, n, o, n, n, n, n), 3)
+        assertEquals(0xFFFFFFFF.toInt(), speck[4])
+        val stroke = OrangeFilter.mask(intArrayOf(n, n, n, n, o, o, n, n, n), 3)
+        assertEquals(0xFF000000.toInt(), stroke[4]); assertEquals(0xFF000000.toInt(), stroke[5])
+    }
+
+    @Test fun emptyEquippedDoesNotWipeWhileCandidateActiveOrTileTapped() {
+        var r = ReplaceSlots() // equipped never read
+        r = r.poll(b) // candidate moves off Equipped and stamps Slot #1
+        assertEquals(b, r.session.readings[0])
+        repeat(5) { r = r.observeEquipped(emptyList(), null, candidateActive = true) }
+        assertEquals(b, r.session.readings[0]); assertEquals("Slot #1", r.stepLabel)
+        // tile tap on the Equipped step, candidate still reading
+        var t = ReplaceSlots()
+        t = t.withSession(t.session.select(3))
+        repeat(5) { t = t.observeEquipped(emptyList(), null, candidateActive = true) }
+        assertEquals("Slot #4", t.stepLabel)
+        // both empty: popup closed
+        var c = r
+        repeat(2) { c = c.observeEquipped(emptyList(), null) }
+        assertTrue(c.session.readings.isEmpty())
     }
 
     @Test fun equippedOcrBoxDefaultsAndPersists() {

@@ -141,15 +141,21 @@ data class ReplaceSlots(
         if (reading.isEmpty()) {
             val n = emptyPolls + 1
             copy(emptyPolls = n, tagsHidden = tagsHidden || n >= HIDE_AFTER)
-        } else withSession(session.offer(reading)).reveal()
+        } else {
+            // A candidate reading moves off the Equipped step, so tagging works even if the equipped card was never read.
+            val cur = session.let { if (it.active < 0) it.select(0) else it }
+            withSession(cur.offer(reading)).reveal()
+        }
 
     /**
      * Feeds the top-left equipped card. A *different* reading (confirmed on two polls, to ride out OCR
      * noise) means another hero/piece/swap: every temporary 5x2 label is dropped and the tab follows
-     * [slot] when it was classified. [HIDE_AFTER] empty polls in a row mean the popup closed: labels are dropped.
+     * [slot] when it was classified. [HIDE_AFTER] polls in a row with both cards empty ([candidateActive] false) mean the popup closed: labels are dropped.
      */
-    fun observeEquipped(reading: List<Substat>, slot: ReplaceSlot?, cls: GearClass? = null): ReplaceSlots {
+    fun observeEquipped(reading: List<Substat>, slot: ReplaceSlot?, cls: GearClass? = null, candidateActive: Boolean = false): ReplaceSlots {
         if (reading.isEmpty()) {
+            // Popup is still open while the candidate card reads: never wipe or fall back to the Equipped step.
+            if (candidateActive) return copy(equippedMissing = 0)
             val n = equippedMissing + 1
             return if (n >= HIDE_AFTER) copy(sessions = emptyMap(), equipped = null, equippedNext = null, equippedMissing = n, emptyPolls = 0, tagsHidden = false)
             else copy(equippedMissing = n)
