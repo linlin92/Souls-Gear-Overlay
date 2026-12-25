@@ -163,4 +163,63 @@ class ReplaceV12Test {
         val m = OrangeFilter.mask(intArrayOf(0xFFE1C8A0.toInt(), 0xFFCDC1B1.toInt()))
         assertEquals(0xFF000000.toInt(), m[0]); assertEquals(0xFFFFFFFF.toInt(), m[1])
     }
+
+    // v1.2.2
+    @Test fun allTwelveMythicNamesDetectClassAndSlot() {
+        val names = listOf(
+            "Staff of Infinity" to (GearClass.INT to ReplaceSlot.WPN), "Magic Hat of Infinity" to (GearClass.INT to ReplaceSlot.HELM),
+            "Robe of Infinity" to (GearClass.INT to ReplaceSlot.ARMOR), "Boots of Infinity" to (GearClass.INT to ReplaceSlot.BOOTS),
+            "Sword of Revenge" to (GearClass.AGI to ReplaceSlot.WPN), "Light Helmet of Revenge" to (GearClass.AGI to ReplaceSlot.HELM),
+            "Light Armor of Revenge" to (GearClass.AGI to ReplaceSlot.ARMOR), "Light Boots of Revenge" to (GearClass.AGI to ReplaceSlot.BOOTS),
+            "Axe of Immortality" to (GearClass.STR to ReplaceSlot.WPN), "Helmet of Immortality" to (GearClass.STR to ReplaceSlot.HELM),
+            "Armor of Immortality" to (GearClass.STR to ReplaceSlot.ARMOR), "Metal Plate Boots of Immortality" to (GearClass.STR to ReplaceSlot.BOOTS),
+        )
+        for ((n, want) in names) {
+            assertEquals(n, want, ItemNames.classOf(n) to ItemNames.slotOf(n))
+            assertEquals(n.uppercase(), want, ItemNames.classOf(n.uppercase()) to ItemNames.slotOf(n.uppercase()))
+        }
+        assertEquals(GearClass.AGI, ItemNames.classOf("Light Helmet of Revenqe")) // one-letter OCR typo
+        assertEquals(GearClass.STR, ItemNames.classOf("Heavy Armor"))
+        assertNull(ItemNames.classOf("Mysterious Relic"))
+        assertNull(ItemNames.classOf("Plain Helmet")) // unknown tier: class left unchanged
+    }
+
+    @Test fun replaceBucketsAreSeparatedByClass() {
+        var r = ReplaceSlots().observeEquipped(a, ReplaceSlot.HELM, GearClass.INT)
+        r = r.poll(b)
+        assertTrue(r.hasReadings(ReplaceSlot.HELM))
+        r = r.selectClass(GearClass.AGI)
+        assertTrue(!r.hasReadings(ReplaceSlot.HELM)) // same slot, other class: empty bucket
+        r = r.poll(a)
+        r = r.selectClass(GearClass.INT)
+        assertEquals(b, r.session.readings[0]) // INT untouched
+        assertEquals(GearClass.STR, ReplaceSlots().observeEquipped(a, null, GearClass.STR).gearClass)
+        assertEquals(GearClass.INT, ReplaceSlots(gearClass = GearClass.INT).observeEquipped(a, null, null).gearClass)
+    }
+
+    @Test fun steppingBackFromSlotOneGoesToEquipped() {
+        var r = ReplaceSlots().observeEquipped(a, ReplaceSlot.HELM, GearClass.INT)
+        assertEquals("Slot #1", r.stepLabel)
+        r = r.stepSlot(-1)
+        assertEquals("Equipped", r.stepLabel)
+        assertEquals("Slot #1", r.stepSlot(1).stepLabel)
+        assertEquals("Slot #20", r.stepPage(1).stepSlot(-1).stepLabel) // page 2 wraps within the page, no Equipped
+    }
+
+    @Test fun dimOrangeSurvivesButWhiteGrayAndFramesDoNot() {
+        assertTrue(OrangeFilter.isOrange(138, 119, 95))
+        assertTrue(!OrangeFilter.isOrange(210, 210, 210))
+        assertTrue(!OrangeFilter.isOrange(205, 193, 177)) // white primary stat
+        assertTrue(!OrangeFilter.isOrange(30, 25, 20))    // dark card background
+        assertTrue(!OrangeFilter.isOrange(120, 90, 50))   // brown frame
+        assertTrue(!OrangeFilter.isOrange(200, 160, 60))  // gold frame
+    }
+
+    @Test fun equippedOcrBoxDefaultsAndPersists() {
+        assertEquals(NRect(0.08f, 0.395f, 0.46f, 0.555f), Calibration.DEFAULT.replaceEquippedOcr)
+        val c = Calibration.DEFAULT.copy(replaceEquippedOcr = NRect(0.1f, 0.4f, 0.4f, 0.5f))
+        val o = org.json.JSONObject().also { PresetCodec.encodeCalibration(c, it) }
+        assertEquals(c, PresetCodec.decodeCalibration(org.json.JSONObject(o.toString())))
+        assertEquals(Calibration.DEFAULT.replaceEquippedOcr, PresetCodec.decodeCalibration(org.json.JSONObject("{}")).replaceEquippedOcr)
+    }
 }

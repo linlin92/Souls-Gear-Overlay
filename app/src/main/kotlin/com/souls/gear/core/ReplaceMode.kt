@@ -32,8 +32,6 @@ object ReplaceMatcher {
 
     /** Top-left equipped icon (measured); its tag pill sits top-centre just inside it. */
     val EQUIPPED_ICON = NRect(0.198f, 0.252f, 0.350f, 0.323f)
-    /** Generous stat area of the equipped card; read orange-only so white primary stats are ignored. */
-    val EQUIPPED_STATS = NRect(0.08f, 0.395f, 0.46f, 0.555f)
     /** Equipped item title line. */
     val EQUIPPED_TITLE = NRect(0.08f, 0.342f, 0.47f, 0.372f)
 
@@ -72,6 +70,9 @@ data class ReplaceSession(
     companion object { const val EQUIPPED = -1 }
 }
 
+/** Key of one temporary Replace label set. */
+data class SessionKey(val cls: GearClass, val slot: ReplaceSlot, val page: Int)
+
 enum class ReplaceSlot(val label: String) {
     WPN("Wpn"), HELM("Helm"), ARMOR("Armor"), BOOTS("Boots");
 
@@ -88,7 +89,9 @@ enum class ReplaceSlot(val label: String) {
 data class ReplaceSlots(
     val activeSlot: ReplaceSlot = ReplaceSlot.WPN,
     /** One session per (gear type, page); a page holds [ReplaceMatcher.CELLS] slots. */
-    val sessions: Map<Pair<ReplaceSlot, Int>, ReplaceSession> = emptyMap(),
+    val sessions: Map<SessionKey, ReplaceSession> = emptyMap(),
+    /** INT / AGI / STR: readings are bucketed by (class, gear type, page). */
+    val gearClass: GearClass = GearClass.INT,
     /** 0-based picker page: Page 1 = slots 1-10, Page 2 = 11-20, ... */
     val page: Int = 0,
     val emptyPolls: Int = 0,
@@ -101,14 +104,25 @@ data class ReplaceSlots(
     /** Fresh sessions start on the Equipped step until the equipped card has been read, then on slot #1. */
     private fun fresh() = ReplaceSession(active = if (equipped != null) 0 else ReplaceSession.EQUIPPED)
 
-    val session: ReplaceSession get() = sessions[activeSlot to page] ?: fresh()
+    val session: ReplaceSession get() = sessions[key] ?: fresh()
 
     /** Label of the current step: "Equipped" or "Slot #N" (numbered across pages). */
     val stepLabel: String get() = session.active.let { if (it < 0) "Equipped" else "Slot #${page * ReplaceMatcher.CELLS + it + 1}" }
 
-    fun hasReadings(slot: ReplaceSlot) = sessions.any { (k, v) -> k.first == slot && v.readings.isNotEmpty() }
+    private val key get() = SessionKey(gearClass, activeSlot, page)
 
-    fun withSession(s: ReplaceSession) = copy(sessions = sessions + ((activeSlot to page) to s))
+    fun hasReadings(slot: ReplaceSlot) = sessions.any { (k, v) -> k.cls == gearClass && k.slot == slot && v.readings.isNotEmpty() }
+
+    fun withSession(s: ReplaceSession) = copy(sessions = sessions + (key to s))
+
+    /** Manual class pick; wins until the next confident auto-detection. */
+    fun selectClass(c: GearClass) = copy(gearClass = c, emptyPolls = 0, tagsHidden = false)
+
+    /** Slot stepper; stepping back from slot #1 on page 1 goes to the Equipped step. */
+    fun stepSlot(by: Int): ReplaceSlots {
+        val s = session
+        return if (by < 0 && s.active == 0 && page == 0) withSession(s.copy(active = ReplaceSession.EQUIPPED)) else withSession(s.step(by))
+    }
 
     /** Pager: shows only that page's 10 slots; other pages are untouched. */
     fun stepPage(by: Int) = copy(page = ((page + by) % PAGES + PAGES) % PAGES, emptyPolls = 0, tagsHidden = false)
@@ -134,7 +148,7 @@ data class ReplaceSlots(
      * noise) means another hero/piece/swap: every temporary 5x2 label is dropped and the tab follows
      * [slot] when it was classified. [HIDE_AFTER] empty polls in a row mean the popup closed: labels are dropped.
      */
-    fun observeEquipped(reading: List<Substat>, slot: ReplaceSlot?): ReplaceSlots {
+    fun observeEquipped(reading: List<Substat>, slot: ReplaceSlot?, cls: GearClass? = null): ReplaceSlots {
         if (reading.isEmpty()) {
             val n = equippedMissing + 1
             return if (n >= HIDE_AFTER) copy(sessions = emptyMap(), equipped = null, equippedNext = null, equippedMissing = n, emptyPolls = 0, tagsHidden = false)
@@ -147,7 +161,7 @@ data class ReplaceSlots(
             else -> seen.copy(
                 equipped = reading, equippedNext = null,
                 sessions = emptyMap(), emptyPolls = 0, tagsHidden = false,
-                activeSlot = slot ?: activeSlot,
+                activeSlot = slot ?: activeSlot, gearClass = cls ?: gearClass,
             )
         }
     }

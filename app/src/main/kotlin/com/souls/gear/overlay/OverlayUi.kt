@@ -314,6 +314,14 @@ fun ControlPanel(
 
         if (replace) {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                com.souls.gear.core.GearClass.values().forEach { gc ->
+                    val on = gc == state.replaceSlots.gearClass
+                    Chip(gc.name, bg = if (on) Amber else Color(0x33FFFFFF), color = if (on) Color.Black else Color.White) {
+                        state.replaceSlots = state.replaceSlots.selectClass(gc)
+                    }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 ReplaceSlot.values().forEach { s ->
                     val on = s == state.replaceSlots.activeSlot
                     val has = state.replaceSlots.hasReadings(s)
@@ -381,7 +389,7 @@ fun ControlPanel(
         if (replace) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(state.replaceSlots.stepLabel, color = Color.White, fontSize = 12.sp)
-                Chip("◄") { state.replace = state.replace.step(-1) }
+                Chip("◄") { state.replaceSlots = state.replaceSlots.stepSlot(-1) }
                 Chip("►") { state.replace = state.replace.step(1) }
                 Pager(state.replaceSlots.page, { state.replaceSlots = state.replaceSlots.stepPage(-1) }) { state.replaceSlots = state.replaceSlots.stepPage(1) }
                 if (!state.auto) Chip("Read", bg = Emerald, color = Color.Black) { onReadOnce() }
@@ -426,24 +434,27 @@ private fun Banner(text: String, bg: Color, onDismiss: () -> Unit) {
 
 /** Draggable / resizable calibration of the 5x4 grid bounds and the substat OCR box. */
 @Composable
-fun CalibrationScreen(screenW: Int, screenH: Int, replace: Boolean, onSave: (NRect, NRect) -> Unit, onCancel: () -> Unit) {
+fun CalibrationScreen(screenW: Int, screenH: Int, replace: Boolean, onSave: (NRect, NRect, NRect) -> Unit, onCancel: () -> Unit) {
     val start = Repository.calibration
     val defaults = com.souls.gear.core.Calibration.DEFAULT
     val rows = if (replace) 2 else Slot.ROWS
     var grid by remember { mutableStateOf((if (replace) start.replaceGrid else start.grid).toPx(screenW, screenH)) }
     var ocr by remember { mutableStateOf((if (replace) start.replaceOcr else start.ocr).toPx(screenW, screenH)) }
+    var eq by remember { mutableStateOf(start.replaceEquippedOcr.toPx(screenW, screenH)) }
     Box(Modifier.fillMaxSize().background(Color(0x66000000))) {
         EditableRect(if (replace) "Replace grid 5×2" else "Gear grid 5×4", Emerald, grid, screenW, screenH, grid = true, rows = rows) { grid = it }
         EditableRect(if (replace) "Candidate OCR box" else "Substat OCR box", Color(0xFF40C4FF), ocr, screenW, screenH, grid = false) { ocr = it }
+        if (replace) EditableRect("Equipped OCR box", Color(0xFFFFB300), eq, screenW, screenH, grid = false) { eq = it }
         Row(
             Modifier.align(Alignment.TopCenter).padding(top = 52.dp)
                 .background(PillBg, RoundedCornerShape(20.dp)).padding(8.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Chip("Save", color = Color.Black, bg = Emerald) { onSave(grid.toNorm(screenW, screenH), ocr.toNorm(screenW, screenH)) }
+            Chip("Save", color = Color.Black, bg = Emerald) { onSave(grid.toNorm(screenW, screenH), ocr.toNorm(screenW, screenH), eq.toNorm(screenW, screenH)) }
             Chip("Reset") {
                 grid = (if (replace) defaults.replaceGrid else defaults.grid).toPx(screenW, screenH)
                 ocr = (if (replace) defaults.replaceOcr else defaults.ocr).toPx(screenW, screenH)
+                eq = defaults.replaceEquippedOcr.toPx(screenW, screenH)
             }
             Chip("Cancel", onClick = onCancel)
         }

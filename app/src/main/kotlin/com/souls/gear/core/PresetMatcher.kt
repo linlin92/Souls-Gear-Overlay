@@ -12,6 +12,6 @@ object PresetMatcher {
     fun label(preset: Preset?, board: BoardKey, pool: Map<Slot, GearItem>): String {
         if (preset == null) return "No preset"
         val n = matches(preset, board, pool).size
-        return "Preset: ${preset.name} · $n ${if (n == 1) "match" else "matches"}"
+        return "Preset: ${preset.name}, $n ${if (n == 1) "match" else "matches"}"
     }
 }

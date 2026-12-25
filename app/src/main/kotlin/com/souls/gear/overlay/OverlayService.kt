@@ -154,11 +154,11 @@ class OverlayService : Service() {
         val c = Repository.calibration
         val preset = Repository.selectedPreset
         // Top-left equipped card first: it decides whether the bottom-grid labels are still valid.
-        val eq = SubstatParser.parse(ocr!!.read(frame, ReplaceMatcher.EQUIPPED_STATS, orangeOnly = true))
+        val eq = SubstatParser.parse(ocr!!.read(frame, c.replaceEquippedOcr, orangeOnly = true))
         val before = state.replaceSlots.equipped
         val title = if (eq.isNotEmpty() && eq != before) ocr!!.read(frame, ReplaceMatcher.EQUIPPED_TITLE) else ""
         val name = ItemNames.title(title)
-        state.replaceSlots = state.replaceSlots.observeEquipped(eq, ItemNames.slotOf(name))
+        state.replaceSlots = state.replaceSlots.observeEquipped(eq, ItemNames.slotOf(name), ItemNames.classOf(name))
         if (eq.isNotEmpty() && preset != null) {
             Repository.recordPrint(preset.id, Fingerprint.of(ItemNames.slotOf(name) ?: state.replaceSlots.activeSlot, name, null, eq))
         }
@@ -378,9 +378,9 @@ class OverlayService : Service() {
         val v = compose {
             CalibrationScreen(
                 screenW, screenH, replace,
-                onSave = { g: NRect, o: NRect ->
+                onSave = { g: NRect, o: NRect, e: NRect ->
                     val c = Repository.calibration
-                    Repository.saveCalibration(if (replace) c.copy(replaceGrid = g, replaceOcr = o) else c.copy(grid = g, ocr = o))
+                    Repository.saveCalibration(if (replace) c.copy(replaceGrid = g, replaceOcr = o, replaceEquippedOcr = e) else c.copy(grid = g, ocr = o))
                     closeCalibration()
                 },
                 onCancel = ::closeCalibration,

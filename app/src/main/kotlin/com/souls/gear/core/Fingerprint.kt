@@ -44,7 +44,10 @@ object Fingerprints {
         list.filter { it.print.matches(fp) }.map { it.presetId }.distinct()
 }
 
-/** Gear type from an item title such as "Light Helmet of Revenge". */
+/** Gear class (the SOULS filter a hero belongs to). */
+enum class GearClass { INT, AGI, STR }
+
+/** Gear type and class from an item title such as "Light Helmet of Revenge". */
 object ItemNames {
     private val words = mapOf(
         ReplaceSlot.WPN to setOf("sword", "staff", "bow", "axe", "wand", "dagger", "spear", "mace", "blade", "katana", "hammer", "crossbow", "scepter", "weapon"),
@@ -53,13 +56,52 @@ object ItemNames {
         ReplaceSlot.BOOTS to setOf("boots", "boot", "greaves", "shoes", "sandals", "sabatons"),
     )
 
+    /** Set-name words: the strongest class signal ("... of Infinity"). */
+    private val setWords = mapOf(
+        GearClass.INT to setOf("infinity"), GearClass.AGI to setOf("revenge"), GearClass.STR to setOf("immortality"),
+    )
+    private val classWords = mapOf(
+        GearClass.INT to setOf("staff", "magic", "robe", "hat"),
+        GearClass.AGI to setOf("sword", "light"),
+        GearClass.STR to setOf("axe", "heavy"),
+    )
+
+    private fun tokens(title: String): Set<String> =
+        title.lowercase().replace("metal plate", "metalplate") // "plate" alone is armor; "Metal Plate Boots" are boots
+            .split(Regex("[^a-z]+")).filter { it.isNotEmpty() }.toSet()
+
+    /** Exact, or one typo for words of 6+ letters (minor OCR noise). */
+    private fun hit(ws: Set<String>, k: String) =
+        k in ws || (k.length >= 6 && ws.any { it.length in k.length - 1..k.length + 1 && editDistance(it, k) <= 1 })
+
+    private fun editDistance(a: String, b: String): Int {
+        var prev = IntArray(b.length + 1) { it }
+        for (i in 1..a.length) {
+            val cur = IntArray(b.length + 1).also { it[0] = i }
+            for (j in 1..b.length) cur[j] = minOf(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + if (a[i - 1] == b[j - 1]) 0 else 1)
+            prev = cur
+        }
+        return prev[b.length]
+    }
+
     /** Null unless exactly one gear type's keyword appears (an ambiguous title is left unclassified). */
     fun slotOf(title: String): ReplaceSlot? {
-        val ws = title.lowercase().split(Regex("[^a-z]+")).filter { it.isNotEmpty() }.toSet()
-        return words.filterValues { k -> k.any { it in ws } }.keys.singleOrNull()
+        val ws = tokens(title)
+        return words.filterValues { k -> k.any { hit(ws, it) } }.keys.singleOrNull()
+    }
+
+    /** Null unless exactly one class is indicated; a set name ("of Revenge") outranks other keywords. */
+    fun classOf(title: String): GearClass? {
+        val ws = tokens(title)
+        fun pick(m: Map<GearClass, Set<String>>) = m.filterValues { k -> k.any { hit(ws, it) } }.keys.singleOrNull()
+        val bySet = setWords.filterValues { k -> k.any { hit(ws, it) } }.keys
+        if (bySet.size == 1) return bySet.single()
+        if (bySet.size > 1) return null
+        val strWords = classWords.getValue(GearClass.STR) + if ("metalplate" in ws) setOf("metalplate") else emptySet()
+        return pick(classWords + (GearClass.STR to strWords))
     }
 
     /** First line that classifies as a gear title. */
     fun title(text: String): String =
-        text.lines().map { it.trim() }.firstOrNull { it.isNotEmpty() && slotOf(it) != null } ?: ""
+        text.lines().map { it.trim() }.firstOrNull { it.isNotEmpty() && (slotOf(it) != null || classOf(it) != null) } ?: ""
 }

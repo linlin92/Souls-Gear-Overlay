@@ -13,11 +13,11 @@ class PresetMatcherTest {
     @Test fun countsOnlyMappedSlots() {
         val p = Preset("1", "Blue Mimic", mapOf(b to setOf(Slot(0, 0), Slot(1, 2), Slot(3, 3))))
         assertEquals(listOf(Slot(0, 0), Slot(1, 2)), PresetMatcher.matches(p, b, pool).map { it.slot })
-        assertEquals("Preset: Blue Mimic · 2 matches", PresetMatcher.label(p, b, pool))
+        assertEquals("Preset: Blue Mimic, 2 matches", PresetMatcher.label(p, b, pool))
     }
 
     @Test fun singularAndNone() {
-        assertEquals("Preset: A · 1 match", PresetMatcher.label(Preset("1", "A", mapOf(b to setOf(Slot(0, 1)))), b, pool))
+        assertEquals("Preset: A, 1 match", PresetMatcher.label(Preset("1", "A", mapOf(b to setOf(Slot(0, 1)))), b, pool))
         assertEquals("No preset", PresetMatcher.label(null, b, pool))
     }
 

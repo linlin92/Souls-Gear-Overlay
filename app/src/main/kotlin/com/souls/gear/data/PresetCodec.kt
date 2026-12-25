@@ -61,7 +61,7 @@ object PresetCodec {
 
     fun encodeCalibration(c: Calibration, into: JSONObject) {
         into.put("grid", rect(c.grid)).put("ocr", rect(c.ocr))
-            .put("rgrid", rect(c.replaceGrid)).put("rocr", rect(c.replaceOcr))
+            .put("rgrid", rect(c.replaceGrid)).put("rocr", rect(c.replaceOcr)).put("reocr", rect(c.replaceEquippedOcr))
     }
 
     fun decodeCalibration(o: JSONObject): Calibration {
@@ -71,6 +71,7 @@ object PresetCodec {
             o.optJSONObject("ocr")?.let(::rect) ?: d.ocr,
             o.optJSONObject("rgrid")?.let(::rect) ?: d.replaceGrid,
             o.optJSONObject("rocr")?.let(::rect) ?: d.replaceOcr,
+            o.optJSONObject("reocr")?.let(::rect) ?: d.replaceEquippedOcr,
         )
     }
 

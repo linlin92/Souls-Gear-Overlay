@@ -115,6 +115,8 @@ data class Calibration(
     val ocr: NRect,
     val replaceGrid: NRect = NRect(0.08f, 0.58f, 0.92f, 0.74f),
     val replaceOcr: NRect = NRect(0.51f, 0.48f, 0.90f, 0.56f),
+    /** Top-left equipped card's stat area (Replace mode). */
+    val replaceEquippedOcr: NRect = NRect(0.08f, 0.395f, 0.46f, 0.555f),
 ) {
     companion object {
         val DEFAULT = Calibration(
