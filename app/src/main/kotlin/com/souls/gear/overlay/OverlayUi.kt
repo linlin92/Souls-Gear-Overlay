@@ -165,7 +165,7 @@ private fun ReplaceLayer(state: OverlayState, screenW: Int, screenH: Int) {
         }
         // Tag of the piece currently equipped (top-left card), read automatically on open.
         state.replaceSlots.equipped?.let { eq ->
-            val icon = ReplaceMatcher.EQUIPPED_ICON
+            val icon = ReplaceMatcher.equippedIcon(calib.replaceEquippedOcr, calib.replaceGrid, screenW.toFloat() / screenH)
             val hit = ReplaceMatcher.find(eq, preset, store) != null
             // Top-centre just inside the equipped icon, like the bottom-grid pills.
             Box(

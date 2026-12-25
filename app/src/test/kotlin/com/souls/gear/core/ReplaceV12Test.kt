@@ -25,7 +25,7 @@ class ReplaceV12Test {
         assertEquals(ReplaceSlot.BOOTS, ItemNames.slotOf("Iron Greaves"))
         assertNull(ItemNames.slotOf("Mysterious Relic"))
         assertNull(ItemNames.slotOf("Staff of the Armor Breaker")) // ambiguous -> unchanged tab
-        assertEquals("Light Helmet of Revenge", ItemNames.title("+12\nLight Helmet of Revenge\nStr Helmet?"))
+        assertEquals("Light Helmet of Revenge", ItemNames.title("+12\nLight Helmet of Revenge"))
     }
 
     // (b) deck notice
@@ -109,7 +109,7 @@ class ReplaceV12Test {
     @Test fun equippedRectMirrorsCandidateBox() {
         val e = ReplaceMatcher.equippedRect(NRect(0.51f, 0.48f, 0.90f, 0.56f))
         assertEquals(0.10f, e.left, 1e-5f); assertEquals(0.49f, e.right, 1e-5f)
-        assertNotNull(ReplaceMatcher.titleStrip(e))
+        assertNotNull(ReplaceMatcher.titleStrip(e, NRect(0.08f, 0.58f, 0.92f, 0.74f)))
     }
 
     // v1.2.1: Equipped-first scan order
@@ -256,5 +256,44 @@ class ReplaceV12Test {
         val o = org.json.JSONObject().also { PresetCodec.encodeCalibration(c, it) }
         assertEquals(c, PresetCodec.decodeCalibration(org.json.JSONObject(o.toString())))
         assertEquals(Calibration.DEFAULT.replaceEquippedOcr, PresetCodec.decodeCalibration(org.json.JSONObject("{}")).replaceEquippedOcr)
+    }
+
+    // v1.2.3: joined titles and device-independent geometry
+    @Test fun twoLineTitlesAreJoined() {
+        val t = ItemNames.title("Metal Plate Boots of\nImmortality")
+        assertEquals("Metal Plate Boots of Immortality", t)
+        assertEquals(GearClass.STR to ReplaceSlot.BOOTS, ItemNames.classOf(t) to ItemNames.slotOf(t))
+        val t2 = ItemNames.title("Magic Hat\nof Infinity")
+        assertEquals(GearClass.INT to ReplaceSlot.HELM, ItemNames.classOf(t2) to ItemNames.slotOf(t2))
+        val t3 = ItemNames.title("Light Armor of\nRevenge")
+        assertEquals(GearClass.AGI to ReplaceSlot.ARMOR, ItemNames.classOf(t3) to ItemNames.slotOf(t3))
+        assertEquals("", ItemNames.title("+12\n9.1%"))
+    }
+
+    @Test fun relativeGeometryScalesAcrossAspectRatios() {
+        val grid = NRect(0.08f, 0.58f, 0.92f, 0.74f)
+        val eq = NRect(0.08f, 0.395f, 0.46f, 0.555f)
+        for ((w, h) in listOf(1080 to 1920, 1080 to 2340, 1440 to 3120)) {
+            val strip = ReplaceMatcher.titleStrip(eq, grid)
+            assertEquals(eq.top, strip.bottom, 1e-6f)
+            assertEquals(grid.height * 0.65f, strip.height, 1e-5f)
+            val icon = ReplaceMatcher.equippedIcon(eq, grid, w.toFloat() / h)
+            assertEquals((eq.left + eq.right) / 2f, (icon.left + icon.right) / 2f, 1e-5f)
+            assertTrue(icon.bottom <= eq.top)
+            assertEquals(1f, icon.width * w / (icon.height * h), 1e-4f) // square in pixels
+        }
+    }
+
+    @Test fun classAndSlotDetectFromCandidateTitleAlone() {
+        val name = ItemNames.title("Sword of Revenge")
+        val r = ReplaceSlots().observeEquipped(emptyList(), ItemNames.slotOf(name), ItemNames.classOf(name), candidateActive = true)
+        // Equipped unread: detection still reported by the caller from the candidate title; state isn't wiped.
+        assertEquals(GearClass.AGI, ItemNames.classOf(name)); assertEquals(ReplaceSlot.WPN, ItemNames.slotOf(name))
+        assertEquals(0, r.sessions.size)
+    }
+
+    @Test fun orangeLinesKeptWhiteRejected() {
+        assertTrue(OrangeFilter.isOrange(242, 212, 157)); assertTrue(OrangeFilter.isOrange(151, 130, 100))
+        assertTrue(OrangeFilter.isOrange(161, 139, 105)); assertTrue(!OrangeFilter.isOrange(213, 200, 181))
     }
 }

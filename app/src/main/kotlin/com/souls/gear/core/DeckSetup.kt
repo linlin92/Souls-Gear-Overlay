@@ -2,8 +2,8 @@ package com.souls.gear.core
 
 /** Boss preset name from the "Deck Setup Information" notice. */
 object DeckSetup {
-    /** Bottom strip holding the orange notice (best-effort default; not calibratable). */
-    val NOTICE_RECT = NRect(0.05f, 0.60f, 0.95f, 0.98f)
+    /** Broad lower part of the screen holding the orange notice; tall enough for any aspect ratio. */
+    val NOTICE_RECT = NRect(0.03f, 0.40f, 0.97f, 1.0f)
 
     private val notice = Regex("""only applied to\s+(.+?)\s+and does not affect""", RegexOption.IGNORE_CASE)
 

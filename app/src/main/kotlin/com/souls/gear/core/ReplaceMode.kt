@@ -30,13 +30,20 @@ object ReplaceMatcher {
     /** Top-left equipped card's substat column: the candidate box mirrored across the screen centre. */
     fun equippedRect(candidate: NRect) = NRect(1f - candidate.right, candidate.top, 1f - candidate.left, candidate.bottom)
 
-    /** Top-left equipped icon (measured); its tag pill sits top-centre just inside it. */
-    val EQUIPPED_ICON = NRect(0.198f, 0.252f, 0.350f, 0.323f)
-    /** Equipped item title line. */
-    val EQUIPPED_TITLE = NRect(0.08f, 0.342f, 0.47f, 0.372f)
+    /**
+     * Equipped icon, derived from the calibrated [eqOcr] and [grid] so it holds on any aspect ratio: centred on the
+     * stat box, square in pixels ([aspect] = screenW / screenH), ending [grid].height * 0.45 above the stat box.
+     */
+    fun equippedIcon(eqOcr: NRect, grid: NRect, aspect: Float): NRect {
+        val w = eqOcr.width * 0.4f
+        val h = w * aspect
+        val cx = (eqOcr.left + eqOcr.right) / 2f
+        val bottom = (eqOcr.top - grid.height * 0.45f).coerceAtLeast(h)
+        return NRect(cx - w / 2f, bottom - h, cx + w / 2f, bottom)
+    }
 
-    /** Strip just above a card's substat box, where the item title sits. */
-    fun titleStrip(box: NRect) = NRect(box.left, (box.top - 0.14f).coerceAtLeast(0f), box.right, box.top)
+    /** Generous band right above a card's substat [box] (scaled by the calibrated [grid] height) holding the item title. */
+    fun titleStrip(box: NRect, grid: NRect) = NRect(box.left, (box.top - grid.height * 0.65f).coerceAtLeast(0f), box.right, box.top)
 
     /** One-line banner above the 5x2 grid. */
     fun summary(preset: Preset?, session: ReplaceSession, store: BoardStore, pageOffset: Int = 0): String {

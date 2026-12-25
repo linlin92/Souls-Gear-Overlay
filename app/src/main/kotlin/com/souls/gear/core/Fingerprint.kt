@@ -101,7 +101,14 @@ object ItemNames {
         return pick(classWords + (GearClass.STR to strWords))
     }
 
-    /** First line that classifies as a gear title. */
-    fun title(text: String): String =
-        text.lines().map { it.trim() }.firstOrNull { it.isNotEmpty() && (slotOf(it) != null || classOf(it) != null) } ?: ""
+    /**
+     * All title lines joined with spaces (wrapped titles like "Metal Plate Boots of" / "Immortality"). Lines with
+     * digits or %, or fewer than 3 letters, are skipped as non-title text. Empty when nothing classifies.
+     */
+    fun title(text: String): String {
+        val joined = text.lines().map { it.trim() }
+            .filter { l -> l.count { it.isLetter() } >= 3 && l.none { it.isDigit() || it == '%' } }
+            .joinToString(" ")
+        return if (slotOf(joined) != null || classOf(joined) != null) joined else ""
+    }
 }

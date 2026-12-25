@@ -155,10 +155,10 @@ class OverlayService : Service() {
         val preset = Repository.selectedPreset
         // Top-left equipped card first: it decides whether the bottom-grid labels are still valid.
         val eq = SubstatParser.parse(ocr!!.read(frame, c.replaceEquippedOcr, orangeOnly = true))
-        val before = state.replaceSlots.equipped
-        val title = if (eq.isNotEmpty() && eq != before) ocr!!.read(frame, ReplaceMatcher.EQUIPPED_TITLE) else ""
-        val name = ItemNames.title(title)
         val reading = SubstatParser.parse(ocr!!.read(frame, c.replaceOcr))
+        // Both items share class and slot: read the title above either box (the overlay may cover one side).
+        val name = ItemNames.title(ocr!!.read(frame, ReplaceMatcher.titleStrip(c.replaceEquippedOcr, c.replaceGrid)))
+            .ifEmpty { ItemNames.title(ocr!!.read(frame, ReplaceMatcher.titleStrip(c.replaceOcr, c.replaceGrid))) }
         state.replaceSlots = state.replaceSlots.observeEquipped(eq, ItemNames.slotOf(name), ItemNames.classOf(name), candidateActive = reading.isNotEmpty())
         if (eq.isNotEmpty() && preset != null) {
             Repository.recordPrint(preset.id, Fingerprint.of(ItemNames.slotOf(name) ?: state.replaceSlots.activeSlot, name, null, eq))
@@ -169,7 +169,7 @@ class OverlayService : Service() {
             ReplaceMatcher.find(reading, preset, Repository.store) != null
         ) {
             lastCandidatePrint = reading
-            val cn = ItemNames.title(ocr!!.read(frame, ReplaceMatcher.titleStrip(c.replaceOcr)))
+            val cn = ItemNames.title(ocr!!.read(frame, ReplaceMatcher.titleStrip(c.replaceOcr, c.replaceGrid)))
             Repository.recordPrint(preset.id, Fingerprint.of(ItemNames.slotOf(cn) ?: state.replaceSlots.activeSlot, cn, null, reading))
         }
     }
